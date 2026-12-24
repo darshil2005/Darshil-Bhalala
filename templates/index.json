@@ -39,7 +39,40 @@
         "stat_2",
         "stat_3"
       ],
-      "settings": {}
+      "settings": {
+        "badge": "New season · Autumn / Winter",
+        "heading": "The Winter\nEdit",
+        "text": "<p>Warm layers, honest fabrics and fits that work every day. Discover the pieces our community wears on repeat this season.</p>",
+        "btn_label": "Shop now",
+        "btn_link": "",
+        "image_width_d": 441,
+        "image_width_m": 300,
+        "show_card": true,
+        "card_product": "",
+        "card_title": "Yellow Wool Jumper",
+        "card_subtitle": "Bestseller this week",
+        "bg_color": "#f5f2ed",
+        "heading_color": "#2b2a26",
+        "text_color": "#6e6b64",
+        "badge_bg": "#7b7d68",
+        "badge_text": "#f5f2ed",
+        "btn_bg": "#2b2a26",
+        "btn_text": "#f5f2ed",
+        "circle_color": "#e5e1d8",
+        "card_bg": "#ffffff",
+        "heading_size_d": 88,
+        "heading_size_m": 54,
+        "text_size_d": 18,
+        "text_size_m": 16,
+        "stat_size_d": 26,
+        "stat_size_m": 26,
+        "padding_top_d": 80,
+        "padding_bottom_d": 92,
+        "padding_top_m": 28,
+        "padding_bottom_m": 50,
+        "enable_animation": true,
+        "anim_duration": 700
+      }
     }
   },
   "order": [
