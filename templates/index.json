@@ -52,14 +52,14 @@
         "card_product": "yellow-wool-jumper",
         "card_title": "Yellow Wool Jumper",
         "card_subtitle": "Bestseller this week",
-        "bg_color": "#F6F3ED",
-        "heading_color": "#292A26",
-        "text_color": "#706F68",
-        "badge_bg": "#777A67",
-        "badge_text": "#FFFFFF",
-        "btn_bg": "#292A26",
-        "btn_text": "#FFFFFF",
-        "circle_color": "#E4DED3",
+        "bg_color": "#f6f3ed",
+        "heading_color": "#292a26",
+        "text_color": "#706f68",
+        "badge_bg": "#777a67",
+        "badge_text": "#ffffff",
+        "btn_bg": "#292a26",
+        "btn_text": "#ffffff",
+        "circle_color": "#e4ded3",
         "card_bg": "#ffffff",
         "heading_size_d": 88,
         "heading_size_m": 54,
@@ -74,9 +74,156 @@
         "enable_animation": true,
         "anim_duration": 700
       }
+    },
+    "lh_marquee_a3kem4": {
+      "type": "lh-marquee",
+      "blocks": {
+        "item_P6aTjQ": {
+          "type": "item",
+          "settings": {
+            "text": "Organic cotton"
+          }
+        },
+        "item_AzfMYb": {
+          "type": "item",
+          "settings": {
+            "text": "Made to last"
+          }
+        },
+        "item_H3Mf4c": {
+          "type": "item",
+          "settings": {
+            "text": "Sizes XS to L"
+          }
+        },
+        "item_aTitDY": {
+          "type": "item",
+          "settings": {
+            "text": "Free returns"
+          }
+        },
+        "item_EgxKVW": {
+          "type": "item",
+          "settings": {
+            "text": "Ethically made"
+          }
+        }
+      },
+      "block_order": [
+        "item_P6aTjQ",
+        "item_AzfMYb",
+        "item_H3Mf4c",
+        "item_aTitDY",
+        "item_EgxKVW"
+      ],
+      "name": "Loomhaus marquee",
+      "settings": {
+        "speed": 50,
+        "direction": "left",
+        "pause_on_hover": true,
+        "enable_animation": true,
+        "anim_duration": 600,
+        "bg_color": "#787A67",
+        "text_color": "#F5F2ED",
+        "icon_color": "#DCD8CC",
+        "font_size_d": 15,
+        "font_size_m": 13,
+        "gap_d": 29,
+        "gap_m": 19,
+        "icon_size_d": 14,
+        "icon_size_m": 11,
+        "padding_y_d": 16,
+        "padding_y_m": 12
+      }
+    },
+    "lh_shop_the_look_cWJym7": {
+      "type": "lh-shop-the-look",
+      "blocks": {
+        "look_g7kcfM": {
+          "type": "look",
+          "settings": {
+            "product": "ocean-blue-shirt",
+            "hotspot_x": 52,
+            "hotspot_y": 30
+          }
+        },
+        "look_FYb4c9": {
+          "type": "look",
+          "settings": {
+            "product": "olive-green-jacket",
+            "hotspot_x": 56,
+            "hotspot_y": 42
+          }
+        },
+        "look_FEaPGM": {
+          "type": "look",
+          "settings": {
+            "product": "navy-sport-jacket",
+            "hotspot_x": 43,
+            "hotspot_y": 36
+          }
+        },
+        "look_JFeHgf": {
+          "type": "look",
+          "settings": {
+            "product": "striped-silk-blouse",
+            "hotspot_x": 52,
+            "hotspot_y": 30
+          }
+        },
+        "look_fJwYNz": {
+          "type": "look",
+          "settings": {
+            "product": "led-high-tops",
+            "hotspot_x": 44,
+            "hotspot_y": 55
+          }
+        },
+        "look_afCPCC": {
+          "type": "look",
+          "settings": {
+            "product": "striped-skirt-and-top",
+            "hotspot_x": 52,
+            "hotspot_y": 68
+          }
+        }
+      },
+      "block_order": [
+        "look_g7kcfM",
+        "look_FYb4c9",
+        "look_FEaPGM",
+        "look_JFeHgf",
+        "look_fJwYNz",
+        "look_afCPCC"
+      ],
+      "name": "Loomhaus shop the look",
+      "settings": {
+        "eyebrow": "Shop the look",
+        "heading": "Loomhaus in the wild",
+        "note": "Tap the + on any look to shop it.",
+        "bg_color": "#F5F2ED",
+        "heading_color": "#2B2A26",
+        "text_color": "#6E6B64",
+        "eyebrow_color": "#7B7D68",
+        "label_bg": "#FFFFFF",
+        "hotspot_bg": "#FFFFFF",
+        "hotspot_icon": "#2B2A26",
+        "heading_size_d": 44,
+        "heading_size_m": 30,
+        "gap_d": 20,
+        "gap_m": 12,
+        "padding_top_d": 92,
+        "padding_bottom_d": 92,
+        "padding_top_m": 44,
+        "padding_bottom_m": 48,
+        "enable_animation": true,
+        "anim_duration": 700
+      }
     }
   },
   "order": [
-    "lh_hero"
+    "lh_hero",
+    "lh_marquee_a3kem4",
+    "lh_shop_the_look_cWJym7"
   ]
 }
