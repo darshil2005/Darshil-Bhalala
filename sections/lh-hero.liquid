@@ -43,7 +43,7 @@
 
     /* circle behind the image, relative to the image box */
     --lh-hero-circle-w: 115.6%;
-    --lh-hero-circle-left: -1.8%;
+    --lh-hero-circle-left: -0.2%;
     --lh-hero-circle-top: 4.8%;
 
     --lh-hero-anim-dur: {{ section.settings.anim_duration }}ms;
@@ -203,8 +203,8 @@
       aspect-ratio: var(--lh-hero-img-ratio);
       overflow: hidden;
       /* arch: elliptical top corners, small radius at the bottom */
-      border-radius: 50% 50% var(--lh-hero-img-radius-bottom) var(--lh-hero-img-radius-bottom) / 24% 24% var(--lh-hero-img-radius-bottom) var(--lh-hero-img-radius-bottom);
-      background: color-mix(in srgb, var(--lh-hero-circle) 70%, #fff);
+      border-radius: 0% 0% var(--lh-hero-img-radius-bottom) var(--lh-hero-img-radius-bottom) / 24% 24% var(--lh-hero-img-radius-bottom) var(--lh-hero-img-radius-bottom);
+      /* background: color-mix(in srgb, var(--lh-hero-circle) 70%, #fff); */
     }
 
     .lh-hero__frame img,
