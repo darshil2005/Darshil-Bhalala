@@ -1,0 +1,148 @@
+{%- comment -%}
+  Loomhaus quick view — product content
+  Not added to pages directly. The quick view shell (sections/lh-quick-view.liquid)
+  fetches it with the Section Rendering API:
+      /products/{handle}?section_id=lh-quick-view-content
+  so `product` is the clicked product and everything (description, swatches,
+  metafields, money format) is rendered in Liquid. Styles live in the shell.
+
+  Data model
+    - Description: product.metafields.custom.short_description (single-line text)
+      if set, otherwise the product's own description (trimmed).
+    - Colour dot: Shopify's native option-value swatch (Color option linked to the
+      shopify.color-pattern category metafield). Falls back to the colour name.
+{%- endcomment -%}
+
+{%- if product -%}
+  {%- liquid
+    assign current = product.selected_or_first_available_variant
+    assign short_desc = product.metafields.custom.short_description.value
+    if short_desc == blank
+      assign short_desc = product.description | strip_html | truncatewords: 24
+    endif
+    assign media_image = current.featured_image | default: product.featured_image
+    assign color_names = 'color,colour'
+  -%}
+
+  {%- capture ico_close -%}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>{%- endcapture -%}
+  {%- capture ico_arrow -%}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+  {%- capture ico_chevron -%}<svg class="lh-qv__chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5l3 3 3-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+
+  <div class="lh-qv__product" data-lh-qv-product>
+    <div class="lh-qv__media">
+      {%- if media_image != blank -%}
+        {{
+          media_image
+          | image_url: width: 800
+          | image_tag:
+            widths: '400, 600, 800',
+            sizes: '(min-width: 750px) 240px, 100vw',
+            loading: 'eager',
+            alt: product.title
+        }}
+      {%- endif -%}
+    </div>
+
+    <div class="lh-qv__info">
+      <div class="lh-qv__top">
+        <div>
+          <h2 class="lh-qv__title ff-heading" id="LhQuickViewTitle">{{ product.title | escape }}</h2>
+          <p class="lh-qv__price" data-lh-qv-price>{{ current.price | money }}</p>
+        </div>
+        <button type="button" class="lh-qv__close" data-lh-qv-close aria-label="Close quick view">{{ ico_close }}</button>
+      </div>
+
+      {%- if short_desc != blank -%}
+        <p class="lh-qv__desc">{{ short_desc | escape }}</p>
+      {%- endif -%}
+
+      <form class="lh-qv__form" data-lh-qv-form novalidate>
+        {%- unless product.has_only_default_variant -%}
+          {%- comment -%} Colour options first (as in the design), then everything else as dropdowns {%- endcomment -%}
+          {%- for option in product.options_with_values -%}
+            {%- assign opt_name = option.name | downcase -%}
+            {%- if color_names contains opt_name -%}
+              <fieldset class="lh-qv__field">
+                <legend class="lh-qv__label">{{ option.name | escape }}</legend>
+                <div class="lh-qv__colors">
+                  {%- for value in option.values -%}
+                    {%- liquid
+                      if value.swatch.color
+                        assign dot = value.swatch.color
+                      else
+                        assign dot = value | split: ' ' | last | downcase
+                      endif
+                    -%}
+                    <label class="lh-qv__color">
+                      <input
+                        type="radio"
+                        class="lh-qv__color-input"
+                        name="lh-qv-option-{{ option.position }}"
+                        value="{{ value | escape }}"
+                        data-lh-qv-option="{{ option.position }}"
+                        {% if option.selected_value == value %}checked{% endif %}
+                      >
+                      <span class="lh-qv__dot" style="--dot: {{ dot }}" aria-hidden="true"></span>
+                      <span>{{ value | escape }}</span>
+                    </label>
+                  {%- endfor -%}
+                </div>
+              </fieldset>
+            {%- endif -%}
+          {%- endfor -%}
+
+          {%- for option in product.options_with_values -%}
+            {%- assign opt_name = option.name | downcase -%}
+            {%- unless color_names contains opt_name -%}
+              <div class="lh-qv__field">
+                <label class="lh-qv__label" for="LhQvOption{{ option.position }}">{{ option.name | escape }}</label>
+                <div class="lh-qv__select-wrap">
+                  <select
+                    id="LhQvOption{{ option.position }}"
+                    class="lh-qv__select"
+                    data-lh-qv-option="{{ option.position }}"
+                  >
+                    {%- if option.values.size > 1 -%}
+                      <option value="" selected disabled>Choose your {{ option.name | downcase | escape }}</option>
+                    {%- endif -%}
+                    {%- for value in option.values -%}
+                      <option value="{{ value | escape }}">{{ value | escape }}</option>
+                    {%- endfor -%}
+                  </select>
+                  {{ ico_chevron }}
+                </div>
+              </div>
+            {%- endunless -%}
+          {%- endfor -%}
+        {%- endunless -%}
+
+        <button type="submit" class="lh-qv__atc" data-lh-qv-atc>
+          <span data-lh-qv-atc-label>Add to cart</span>{{ ico_arrow }}
+        </button>
+        <p class="lh-qv__error" role="alert" data-lh-qv-error></p>
+      </form>
+    </div>
+
+    {%- comment -%} Variant data for the picker: option values, availability, formatted price, image {%- endcomment -%}
+    <script type="application/json" data-lh-qv-variants>
+      [
+        {%- for v in product.variants -%}
+          {
+            "id": {{ v.id }},
+            "options": {{ v.options | json }},
+            "available": {{ v.available | json }},
+            "price": {{ v.price | money | json }},
+            "image": {% if v.featured_image %}{{ v.featured_image | image_url: width: 800 | json }}{% else %}null{% endif %}
+          }{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      ]
+    </script>
+  </div>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Quick view content",
+  "class": "lh-qv-content-section"
+}
+{% endschema %}

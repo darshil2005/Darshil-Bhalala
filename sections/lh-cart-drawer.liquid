@@ -1,0 +1,795 @@
+{%- comment -%}
+  Loomhaus cart drawer (static section, rendered on every page from layout/theme.liquid)
+
+  Owns ALL cart changes through `window.LHCart` so every part of the page behaves the same:
+    LHCart.add(variantId, qty)  -> /cart/add.js     (quick view, featured product)
+    LHCart.change(key, qty)     -> /cart/change.js  (drawer +/- and remove)
+    LHCart.open() / close()
+  Every request asks Shopify to re-render this section in the same response
+  (Section Rendering API via the `sections` param), so the drawer HTML always comes
+  from Liquid and there is no client-side templating. After each render it dispatches
+  `lh:cart:updated` { item_count } — the header badge listens to that.
+
+  Special rule (auto-added item):
+    * When an item whose options include the trigger colour AND trigger size
+      (default Black + M) is ADDED, the gift product (Soft Winter Jacket) is added
+      once, tagged with the hidden line property `_lh_auto_added`.
+    * When the last trigger item leaves the cart, the gift is removed too.
+    * The gift's quantity is locked to 1 in the drawer.
+{%- endcomment -%}
+
+{%- liquid
+  assign gift_product = section.settings.gift_product
+  if gift_product == blank
+    assign gift_product = all_products['soft-winter-jacket']
+  endif
+
+  assign trig_color = section.settings.trigger_color | strip | downcase
+  assign trig_size = section.settings.trigger_size | strip | downcase
+
+  # Gift variant: the one matching the trigger colour + size (e.g. M / Black), else first available
+  assign gift_variant = blank
+  if gift_product != blank
+    assign gift_variant = gift_product.selected_or_first_available_variant
+    for v in gift_product.variants
+      assign v_opts = v.options | join: '|' | downcase | split: '|'
+      if v_opts contains trig_color and v_opts contains trig_size and v.available
+        assign gift_variant = v
+        break
+      endif
+    endfor
+  endif
+
+  # Server-side check so a gift left behind (e.g. trigger removed on the cart page) gets cleaned up
+  assign has_trigger = false
+  assign gift_key = ''
+  for item in cart.items
+    if item.properties['_lh_auto_added'] != blank
+      assign gift_key = item.key
+      continue
+    endif
+    if item.product_id == gift_product.id
+      continue
+    endif
+    assign i_opts = item.variant.options | join: '|' | downcase | split: '|'
+    if i_opts contains trig_color and i_opts contains trig_size
+      assign has_trigger = true
+    endif
+  endfor
+  assign orphan_gift_key = ''
+  if gift_key != '' and has_trigger == false
+    assign orphan_gift_key = gift_key
+  endif
+-%}
+
+{%- capture ico_close -%}<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>{%- endcapture -%}
+{%- capture ico_arrow -%}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-cd-bg: {{ section.settings.bg_color }};
+    --lh-cd-text: {{ section.settings.text_color }};
+    --lh-cd-muted: {{ section.settings.muted_color }};
+    --lh-cd-border: {{ section.settings.border_color }};
+    --lh-cd-btn-bg: {{ section.settings.btn_bg }};
+    --lh-cd-btn-text: {{ section.settings.btn_text }};
+    --lh-cd-badge-bg: {{ section.settings.badge_bg }};
+    --lh-cd-overlay: rgba(43, 42, 38, 0.5);
+    --lh-cd-w: 440px;
+    --lh-cd-pad: 24px;
+
+    letter-spacing: 0;
+
+    .lh-cd {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .lh-cd.is-open {
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .lh-cd__overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--lh-cd-overlay);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .lh-cd.is-open .lh-cd__overlay { opacity: 1; }
+
+    .lh-cd__panel {
+      position: absolute;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(var(--lh-cd-w), 100%);
+      display: flex;
+      flex-direction: column;
+      background: var(--lh-cd-bg);
+      color: var(--lh-cd-text);
+      transform: translateX(100%);
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+      outline: none;
+    }
+
+    .lh-cd.is-open .lh-cd__panel { transform: none; }
+
+    .lh-cd__inner {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      flex: 1 1 auto;
+    }
+
+    /* ---- header ---- */
+    .lh-cd__header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex: 0 0 auto;
+      padding: 20px var(--lh-cd-pad);
+      border-bottom: 1px solid var(--lh-cd-border);
+    }
+
+    .lh-cd__title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: inherit;
+    }
+
+    .lh-cd__close {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      margin-right: -6px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .lh-cd__close:hover { background: color-mix(in srgb, var(--lh-cd-text) 8%, transparent); }
+
+    /* ---- items ---- */
+    .lh-cd__items {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin: 0;
+      padding: 20px var(--lh-cd-pad);
+      list-style: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .lh-cd.is-busy .lh-cd__items { opacity: 0.55; pointer-events: none; }
+
+    .lh-cd__item {
+      display: grid;
+      grid-template-columns: 80px minmax(0, 1fr) auto;
+      gap: 0 14px;
+      align-items: start;
+    }
+
+    .lh-cd__item + .lh-cd__item { margin-top: 20px; }
+
+    .lh-cd__img {
+      display: block;
+      width: 80px;
+      aspect-ratio: 80 / 95;
+      border-radius: 8px;
+      overflow: hidden;
+      background: color-mix(in srgb, var(--lh-cd-border) 60%, #fff);
+    }
+
+    .lh-cd__img img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .lh-cd__info { min-width: 0; }
+
+    .lh-cd__badge {
+      display: inline-block;
+      margin-bottom: 6px;
+      padding: 3px 6px;
+      border-radius: 4px;
+      background: var(--lh-cd-badge-bg);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .lh-cd__name {
+      display: block;
+      margin: 0;
+      color: inherit;
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.3;
+      text-decoration: none;
+    }
+
+    a.lh-cd__name:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+    .lh-cd__variant {
+      margin: 4px 0 0;
+      font-size: 13px;
+      line-height: 1.3;
+      color: var(--lh-cd-muted);
+    }
+
+    .lh-cd__controls {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .lh-cd__qty {
+      display: inline-flex;
+      align-items: center;
+      height: 28px;
+      border: 1px solid var(--lh-cd-border);
+      border-radius: 6px;
+    }
+
+    .lh-cd__qty button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .lh-cd__qty button:disabled {
+      color: color-mix(in srgb, var(--lh-cd-muted) 45%, transparent);
+      cursor: not-allowed;
+    }
+
+    .lh-cd__qty-num {
+      min-width: 20px;
+      font-size: 13px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lh-cd__remove {
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--lh-cd-muted);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .lh-cd__remove:hover { color: var(--lh-cd-text); text-decoration: underline; text-underline-offset: 2px; }
+
+    .lh-cd__price {
+      font-size: 15px;
+      font-weight: 500;
+      line-height: 1.3;
+      white-space: nowrap;
+      text-align: right;
+    }
+
+    .lh-cd__price s {
+      display: block;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--lh-cd-muted);
+    }
+
+    .lh-cd__error {
+      margin: 0 var(--lh-cd-pad);
+      font-size: 13px;
+      color: #B3261E;
+    }
+
+    .lh-cd__error:empty { display: none; }
+
+    /* ---- empty ---- */
+    .lh-cd__empty {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      padding: 40px var(--lh-cd-pad);
+      text-align: center;
+    }
+
+    .lh-cd__empty p { margin: 0; font-size: 16px; color: var(--lh-cd-muted); }
+
+    /* ---- footer ---- */
+    .lh-cd__footer {
+      flex: 0 0 auto;
+      padding: 20px var(--lh-cd-pad) 24px;
+      border-top: 1px solid var(--lh-cd-border);
+    }
+
+    .lh-cd__subtotal {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      font-size: 16px;
+    }
+
+    .lh-cd__subtotal-value {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .lh-cd__note {
+      margin: 12px 0 18px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--lh-cd-muted);
+    }
+
+    .lh-cd__btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      height: 45px;
+      padding: 0 24px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--lh-cd-btn-bg);
+      color: var(--lh-cd-btn-text);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .lh-cd__btn svg { transition: transform 0.25s ease; }
+    .lh-cd__btn:hover svg { transform: translateX(4px); }
+
+    .lh-cd__btn--inline { width: auto; }
+
+    .lh-cd button:focus-visible,
+    .lh-cd a:focus-visible {
+      outline: 2px solid var(--lh-cd-text);
+      outline-offset: 2px;
+    }
+  }
+
+  /* ---------- Mobile: full screen panel ---------- */
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      --lh-cd-w: 100%;
+      --lh-cd-pad: 18px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-cd__panel,
+    #shopify-section-{{ section.id }} .lh-cd__overlay {
+      transition: none;
+    }
+  }
+{% endstyle %}
+
+<div class="lh-cd" data-lh-cart-drawer aria-hidden="true" inert>
+  <div class="lh-cd__overlay" data-lh-cd-close></div>
+
+  <div
+    class="lh-cd__panel"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="LhCartTitle"
+    tabindex="-1"
+    data-lh-cd-panel
+  >
+    {%- comment -%} Everything inside [data-lh-cd-inner] is swapped after each cart change {%- endcomment -%}
+    <div
+      class="lh-cd__inner"
+      data-lh-cd-inner
+      data-count="{{ cart.item_count }}"
+      data-orphan-gift="{{ orphan_gift_key }}"
+    >
+      <div class="lh-cd__header">
+        <h2 class="lh-cd__title ff-heading" id="LhCartTitle">
+          {{- section.settings.title | escape }} ({{ cart.item_count }})
+        </h2>
+        <button type="button" class="lh-cd__close" data-lh-cd-close aria-label="Close cart">{{ ico_close }}</button>
+      </div>
+
+      <p class="lh-cd__error" role="alert" data-lh-cd-error></p>
+
+      {%- if cart.item_count > 0 -%}
+        <ul class="lh-cd__items" role="list">
+          {%- for item in cart.items -%}
+            {%- liquid
+              assign is_gift = false
+              if item.properties['_lh_auto_added'] != blank
+                assign is_gift = true
+              endif
+            -%}
+            <li class="lh-cd__item{% if is_gift %} lh-cd__item--gift{% endif %}">
+              <a href="{{ item.url }}" class="lh-cd__img" tabindex="-1" aria-hidden="true">
+                {%- if item.image != blank -%}
+                  {{ item.image | image_url: width: 200 | image_tag: loading: 'lazy', width: 80, height: 95, alt: '' }}
+                {%- endif -%}
+              </a>
+
+              <div class="lh-cd__info">
+                {%- if is_gift -%}
+                  <span class="lh-cd__badge">{{ section.settings.gift_badge | escape }}</span>
+                {%- endif -%}
+                <a href="{{ item.url }}" class="lh-cd__name">{{ item.product.title | escape }}</a>
+                {%- unless item.product.has_only_default_variant -%}
+                  <p class="lh-cd__variant">{{ item.variant.title | escape }}</p>
+                {%- endunless -%}
+
+                <div class="lh-cd__controls">
+                  <div class="lh-cd__qty">
+                    <button
+                      type="button"
+                      data-lh-cd-qty="{{ item.key }}"
+                      data-qty="{{ item.quantity | minus: 1 }}"
+                      aria-label="Decrease quantity of {{ item.product.title | escape }}"
+                      {% if is_gift %}disabled{% endif %}
+                    >&minus;</button>
+                    <span class="lh-cd__qty-num" aria-label="Quantity">{{ item.quantity }}</span>
+                    <button
+                      type="button"
+                      data-lh-cd-qty="{{ item.key }}"
+                      data-qty="{{ item.quantity | plus: 1 }}"
+                      aria-label="Increase quantity of {{ item.product.title | escape }}"
+                      {% if is_gift %}disabled{% endif %}
+                    >+</button>
+                  </div>
+                  <button
+                    type="button"
+                    class="lh-cd__remove"
+                    data-lh-cd-qty="{{ item.key }}"
+                    data-qty="0"
+                    aria-label="Remove {{ item.product.title | escape }}"
+                  >Remove</button>
+                </div>
+              </div>
+
+              <div class="lh-cd__price">
+                {{ item.final_line_price | money }}
+                {%- if item.original_line_price > item.final_line_price -%}
+                  <s>{{ item.original_line_price | money }}</s>
+                {%- endif -%}
+              </div>
+            </li>
+          {%- endfor -%}
+        </ul>
+
+        <div class="lh-cd__footer">
+          <div class="lh-cd__subtotal">
+            <span>Subtotal</span>
+            <span class="lh-cd__subtotal-value">{{ cart.total_price | money }}</span>
+          </div>
+          {%- if section.settings.note != blank -%}
+            <p class="lh-cd__note">{{ section.settings.note | escape }}</p>
+          {%- endif -%}
+          <form action="{{ routes.cart_url }}" method="post">
+            <button type="submit" name="checkout" class="lh-cd__btn">
+              <span>Checkout</span>{{ ico_arrow }}
+            </button>
+          </form>
+        </div>
+      {%- else -%}
+        <div class="lh-cd__empty">
+          <p>{{ section.settings.empty_text | escape }}</p>
+          <a href="{{ routes.all_products_collection_url }}" class="lh-cd__btn lh-cd__btn--inline" data-lh-cd-close>
+            <span>Continue shopping</span>{{ ico_arrow }}
+          </a>
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</div>
+
+<script type="application/json" data-lh-cd-config>
+  {
+    "giftVariantId": {{ gift_variant.id | default: 0 | json }},
+    "giftProductId": {{ gift_product.id | default: 0 | json }},
+    "color": {{ trig_color | json }},
+    "size": {{ trig_size | json }}
+  }
+</script>
+
+<script>
+  (function () {
+    var SECTION_ID = {{ section.id | json }};
+    var ROOT_URL = (window.Shopify && Shopify.routes && Shopify.routes.root) || '/';
+    var GIFT_PROP = '_lh_auto_added';
+    var lastFocus = null;
+
+    function sectionEl() { return document.getElementById('shopify-section-' + SECTION_ID); }
+    function drawer() { var s = sectionEl(); return s && s.querySelector('[data-lh-cart-drawer]'); }
+
+    function config() {
+      var el = sectionEl() && sectionEl().querySelector('[data-lh-cd-config]');
+      try { return JSON.parse(el.textContent); } catch (e) { return { giftVariantId: 0 }; }
+    }
+
+    /* ---------- rule helpers ---------- */
+    function isGift(item) {
+      return !!(item.properties && item.properties[GIFT_PROP]);
+    }
+
+    // a "trigger" line has both the trigger colour and size among its option values
+    function isTrigger(item, cfg) {
+      if (isGift(item) || item.product_id === cfg.giftProductId) return false;
+      var values = (item.options_with_values || []).map(function (o) {
+        return String(o.value).trim().toLowerCase();
+      });
+      return values.indexOf(cfg.color) > -1 && values.indexOf(cfg.size) > -1;
+    }
+
+    /* ---------- network ---------- */
+    // POST to the Cart AJAX API and ask Shopify to render this section in the same response
+    function post(path, body) {
+      body.sections = [SECTION_ID];
+      body.sections_url = window.location.pathname;
+      return fetch(ROOT_URL + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function (res) {
+        return res.json().then(function (data) {
+          if (!res.ok) throw new Error(data.description || data.message || 'Something went wrong');
+          return data;
+        });
+      });
+    }
+
+    function getCart() {
+      return fetch(ROOT_URL + 'cart.js', { headers: { Accept: 'application/json' } }).then(function (r) { return r.json(); });
+    }
+
+    // One request at a time, so fast clicks can't race each other
+    var queue = Promise.resolve();
+    function enqueue(task) {
+      var run = queue.then(task);
+      queue = run.catch(function () {});
+      return run;
+    }
+
+    /* ---------- render ---------- */
+    function render(sections) {
+      var html = sections && sections[SECTION_ID];
+      var current = sectionEl() && sectionEl().querySelector('[data-lh-cd-inner]');
+      if (!html || !current) return;
+
+      var fresh = new DOMParser().parseFromString(html, 'text/html').querySelector('[data-lh-cd-inner]');
+      if (!fresh) return;
+      current.replaceWith(fresh);
+
+      var count = parseInt(fresh.getAttribute('data-count'), 10) || 0;
+      document.dispatchEvent(new CustomEvent('lh:cart:updated', { detail: { item_count: count } }));
+    }
+
+    function showError(msg) {
+      var el = sectionEl() && sectionEl().querySelector('[data-lh-cd-error]');
+      if (el) el.textContent = msg || '';
+    }
+
+    function setBusy(on) {
+      var d = drawer();
+      if (d) d.classList.toggle('is-busy', on);
+    }
+
+    /* ---------- public API ---------- */
+    // opts.returnFocus: element to focus when the drawer closes (e.g. the hotspot
+    // that opened the quick view, since the quick view itself is gone by then)
+    function add(variantId, quantity, opts) {
+      return enqueue(function () {
+        var cfg = config();
+        setBusy(true);
+        return post('cart/add.js', { items: [{ id: Number(variantId), quantity: quantity || 1 }] })
+          .then(function (data) {
+            var added = data.items || [data];
+            var needsGift = cfg.giftVariantId && added.some(function (i) { return isTrigger(i, cfg); });
+            if (!needsGift) return data;
+
+            // add the gift only if it isn't in the cart already
+            return getCart().then(function (cart) {
+              if (cart.items.some(isGift)) return data;
+              var props = {};
+              props[GIFT_PROP] = 'Yes';
+              return post('cart/add.js', { items: [{ id: cfg.giftVariantId, quantity: 1, properties: props }] })
+                .catch(function () { return data; }); // gift sold out: keep the customer's item anyway
+            });
+          })
+          .then(function (data) {
+            render(data.sections);
+            showError('');
+            open(opts && opts.returnFocus);
+            return data;
+          })
+          .finally(function () { setBusy(false); });
+      });
+    }
+
+    function change(key, quantity) {
+      return enqueue(function () {
+        var cfg = config();
+        setBusy(true);
+        return post('cart/change.js', { id: key, quantity: quantity })
+          .then(function (cart) {
+            // last trigger gone -> remove the gift as well
+            var gift = cart.items.filter(isGift)[0];
+            var stillTriggered = cart.items.some(function (i) { return isTrigger(i, cfg); });
+            if (gift && !stillTriggered) return post('cart/change.js', { id: gift.key, quantity: 0 });
+            return cart;
+          })
+          .then(function (cart) {
+            render(cart.sections);
+            showError('');
+          })
+          .catch(function (err) { showError(err.message); })
+          .finally(function () { setBusy(false); });
+      });
+    }
+
+    /* ---------- open / close ---------- */
+    function focusables(container) {
+      return Array.prototype.filter.call(
+        container.querySelectorAll('a[href], button:not([disabled]), input, select, [tabindex]:not([tabindex="-1"])'),
+        function (el) { return el.offsetParent !== null; }
+      );
+    }
+
+    function open(returnFocus) {
+      var d = drawer();
+      if (!d || d.classList.contains('is-open')) return;
+      lastFocus = returnFocus || document.activeElement;
+      d.removeAttribute('inert');
+      d.setAttribute('aria-hidden', 'false');
+      d.classList.add('is-open');
+      document.documentElement.style.overflow = 'hidden';
+      var panel = d.querySelector('[data-lh-cd-panel]');
+      requestAnimationFrame(function () {
+        var close = d.querySelector('.lh-cd__close');
+        (close || panel).focus();
+      });
+    }
+
+    function close() {
+      var d = drawer();
+      if (!d || !d.classList.contains('is-open')) return;
+      d.classList.remove('is-open');
+      d.setAttribute('aria-hidden', 'true');
+      d.setAttribute('inert', '');
+      document.documentElement.style.overflow = '';
+      if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+    }
+
+    window.LHCart = { add: add, change: change, open: open, close: close };
+
+    /* ---------- events ---------- */
+    function bindSection() {
+      var s = sectionEl();
+      if (!s || s.__lhBound) return;
+      s.__lhBound = true;
+
+      s.addEventListener('click', function (e) {
+        var qtyBtn = e.target.closest('[data-lh-cd-qty]');
+        if (qtyBtn) {
+          change(qtyBtn.getAttribute('data-lh-cd-qty'), parseInt(qtyBtn.getAttribute('data-qty'), 10));
+          return;
+        }
+        var closeBtn = e.target.closest('[data-lh-cd-close]');
+        if (closeBtn) {
+          if (closeBtn.tagName === 'A') e.preventDefault();
+          close();
+        }
+      });
+
+      // keep keyboard focus inside the open drawer
+      s.addEventListener('keydown', function (e) {
+        if (e.key !== 'Tab') return;
+        var d = drawer();
+        if (!d || !d.classList.contains('is-open')) return;
+        var items = focusables(d);
+        if (!items.length) return;
+        var first = items[0];
+        var last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      });
+
+      // a gift left without its trigger (e.g. trigger removed on the cart page) -> clean up
+      var inner = s.querySelector('[data-lh-cd-inner]');
+      var orphan = inner && inner.getAttribute('data-orphan-gift');
+      if (orphan) change(orphan, 0);
+    }
+
+    if (!window.__lhCartDrawerBound) {
+      window.__lhCartDrawerBound = true;
+      document.addEventListener('lh:cart:open', function () { open(); });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') close();
+      });
+    }
+
+    bindSection();
+
+    document.addEventListener('shopify:section:load', function (e) {
+      if (e.detail && e.detail.sectionId === SECTION_ID) bindSection();
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus cart drawer",
+  "tag": "div",
+  "class": "lh-cart-drawer-section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Text"
+    },
+    { "type": "text", "id": "title", "label": "Title", "default": "Your cart" },
+    { "type": "text", "id": "note", "label": "Note under subtotal", "default": "Taxes included. Shipping calculated at checkout." },
+    { "type": "text", "id": "empty_text", "label": "Empty cart text", "default": "Your cart is empty." },
+    {
+      "type": "header",
+      "content": "Auto-added item"
+    },
+    {
+      "type": "paragraph",
+      "content": "When an item with the trigger colour AND size is added, this product is added automatically. Removing the last trigger item removes it too."
+    },
+    { "type": "product", "id": "gift_product", "label": "Product to auto-add", "info": "Defaults to Soft Winter Jacket." },
+    { "type": "text", "id": "trigger_color", "label": "Trigger colour", "default": "Black" },
+    { "type": "text", "id": "trigger_size", "label": "Trigger size", "default": "M" },
+    { "type": "text", "id": "gift_badge", "label": "Badge text", "default": "Auto-added" },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#FFFFFF" },
+    { "type": "color", "id": "text_color", "label": "Text", "default": "#2B2A26" },
+    { "type": "color", "id": "muted_color", "label": "Muted text", "default": "#6E6B64" },
+    { "type": "color", "id": "border_color", "label": "Borders", "default": "#E5E1D8" },
+    { "type": "color", "id": "badge_bg", "label": "Auto-added badge", "default": "#E5E1D8" },
+    { "type": "color", "id": "btn_bg", "label": "Button background", "default": "#2B2A26" },
+    { "type": "color", "id": "btn_text", "label": "Button text", "default": "#F5F2ED" }
+  ]
+}
+{% endschema %}

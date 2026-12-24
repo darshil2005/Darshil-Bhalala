@@ -1,0 +1,654 @@
+{%- comment -%}
+  Loomhaus quick view (static section, rendered on every page from layout/theme.liquid)
+
+  - Any link with  data-lh-quickview="{product-handle}"  opens it (e.g. grid hotspots).
+  - Product markup is fetched from sections/lh-quick-view-content.liquid through the
+    Section Rendering API and cached per handle for the visit.
+  - Desktop: centred popup. Mobile: bottom sheet.
+  - Closes on the X, a click outside, or Escape. Focus is trapped while open and
+    returned to the hotspot on close.
+  - Add to cart goes through window.LHCart (cart drawer section), which adds the
+    variant without a reload and opens the drawer.
+{%- endcomment -%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-qv-bg: {{ section.settings.bg_color }};
+    --lh-qv-text: {{ section.settings.text_color }};
+    --lh-qv-muted: {{ section.settings.muted_color }};
+    --lh-qv-border: {{ section.settings.border_color }};
+    --lh-qv-selected-bg: {{ section.settings.selected_bg }};
+    --lh-qv-media-bg: {{ section.settings.media_bg }};
+    --lh-qv-btn-bg: {{ section.settings.btn_bg }};
+    --lh-qv-btn-text: {{ section.settings.btn_text }};
+    --lh-qv-overlay: rgba(43, 42, 38, 0.5);
+
+    letter-spacing: 0;
+
+    .lh-qv {
+      position: fixed;
+      inset: 0;
+      z-index: 1001;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .lh-qv.is-open {
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    .lh-qv__overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--lh-qv-overlay);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .lh-qv.is-open .lh-qv__overlay { opacity: 1; }
+
+    .lh-qv__dialog {
+      position: relative;
+      width: min(610px, 100%);
+      max-height: calc(100vh - 48px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 24px;
+      border-radius: 20px;
+      background: var(--lh-qv-bg);
+      color: var(--lh-qv-text);
+      box-shadow: 0 24px 60px -12px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      transform: translateY(16px) scale(0.98);
+      transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      outline: none;
+    }
+
+    .lh-qv.is-open .lh-qv__dialog {
+      opacity: 1;
+      transform: none;
+    }
+
+    .lh-qv__handle { display: none; }
+
+    /* ---- loading / error ---- */
+    .lh-qv__status {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 336px;
+      font-size: 14px;
+      color: var(--lh-qv-muted);
+    }
+
+    .lh-qv__spinner {
+      width: 28px;
+      height: 28px;
+      border: 2px solid var(--lh-qv-border);
+      border-top-color: var(--lh-qv-text);
+      border-radius: 50%;
+      animation: lh-qv-spin-{{ section.id }} 0.8s linear infinite;
+    }
+
+    /* ---- product layout ---- */
+    .lh-qv__product {
+      display: grid;
+      grid-template-columns: 239px minmax(0, 1fr);
+      gap: 24px;
+    }
+
+    .lh-qv__media {
+      aspect-ratio: 239 / 336;
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--lh-qv-media-bg);
+    }
+
+    .lh-qv__media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .lh-qv__info {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .lh-qv__top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .lh-qv__title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: inherit;
+    }
+
+    .lh-qv__price {
+      margin: 4px 0 0;
+      font-size: 18px;
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    .lh-qv__close {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      margin: -4px -6px 0 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .lh-qv__close:hover { background: color-mix(in srgb, var(--lh-qv-text) 8%, transparent); }
+
+    .lh-qv__desc {
+      margin: 16px 0 0;
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--lh-qv-muted);
+    }
+
+    .lh-qv__form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .lh-qv__field {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+
+    .lh-qv__label {
+      display: block;
+      margin: 0 0 8px;
+      padding: 0;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    /* ---- colour options ---- */
+    .lh-qv__colors {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .lh-qv__color {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 43px;
+      padding: 0 14px;
+      border: 1px solid var(--lh-qv-border);
+      border-radius: 6px;
+      background: var(--lh-qv-bg);
+      font-size: 14px;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background-color 0.2s ease;
+    }
+
+    .lh-qv__color:hover { border-color: color-mix(in srgb, var(--lh-qv-text) 50%, var(--lh-qv-border)); }
+
+    .lh-qv__color-input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .lh-qv__color:has(.lh-qv__color-input:checked) {
+      border: 1.5px solid var(--lh-qv-text);
+      background: var(--lh-qv-selected-bg);
+    }
+
+    .lh-qv__color:has(.lh-qv__color-input:focus-visible) {
+      outline: 2px solid var(--lh-qv-text);
+      outline-offset: 2px;
+    }
+
+    .lh-qv__color:has(.lh-qv__color-input:disabled) {
+      opacity: 0.45;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+
+    .lh-qv__dot {
+      flex: 0 0 auto;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--dot, #ccc);
+      box-shadow: inset 0 0 0 1px rgba(43, 42, 38, 0.2);
+    }
+
+    /* ---- size dropdown ---- */
+    .lh-qv__select-wrap { position: relative; }
+
+    .lh-qv__select {
+      width: 100%;
+      height: 39px;
+      padding: 0 36px 0 14px;
+      border: 1.5px solid var(--lh-qv-text);
+      border-radius: 6px;
+      background: var(--lh-qv-bg);
+      color: var(--lh-qv-text);
+      font: inherit;
+      font-size: 14px;
+      -webkit-appearance: none;
+      appearance: none;
+      cursor: pointer;
+    }
+
+    .lh-qv__select:invalid,
+    .lh-qv__select.is-placeholder { color: var(--lh-qv-muted); }
+
+    .lh-qv__select.is-error { border-color: #B3261E; }
+
+    .lh-qv__select:focus-visible {
+      outline: 2px solid var(--lh-qv-text);
+      outline-offset: 2px;
+    }
+
+    .lh-qv__chevron {
+      position: absolute;
+      top: 50%;
+      right: 14px;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+
+    /* ---- add to cart ---- */
+    .lh-qv__atc {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      height: 44px;
+      margin-top: 4px;
+      padding: 0 20px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--lh-qv-btn-bg);
+      color: var(--lh-qv-btn-text);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+
+    .lh-qv__atc svg { transition: transform 0.25s ease; }
+    .lh-qv__atc:hover:not(:disabled) svg { transform: translateX(4px); }
+
+    .lh-qv__atc:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .lh-qv__atc.is-loading { opacity: 0.7; cursor: progress; }
+
+    .lh-qv__atc:focus-visible {
+      outline: 2px solid var(--lh-qv-btn-bg);
+      outline-offset: 3px;
+    }
+
+    .lh-qv__error {
+      margin: -4px 0 0;
+      font-size: 13px;
+      color: #B3261E;
+    }
+
+    .lh-qv__error:empty { display: none; }
+  }
+
+  @keyframes lh-qv-spin-{{ section.id }} {
+    to { transform: rotate(360deg); }
+  }
+
+  /* ---------- Mobile: bottom sheet ---------- */
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      .lh-qv {
+        align-items: flex-end;
+        padding: 0;
+      }
+
+      .lh-qv__dialog {
+        width: 100%;
+        max-height: 92vh;
+        padding: 12px 18px 24px;
+        border-radius: 20px 20px 0 0;
+        transform: translateY(100%);
+        opacity: 1;
+      }
+
+      .lh-qv__handle {
+        display: block;
+        width: 40px;
+        height: 4px;
+        margin: 0 auto 12px;
+        border-radius: 4px;
+        background: var(--lh-qv-border);
+      }
+
+      .lh-qv__product {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+      }
+
+      .lh-qv__media { aspect-ratio: 187 / 129; }
+
+      .lh-qv__title { font-size: 18px; }
+      .lh-qv__price { font-size: 15px; }
+      .lh-qv__desc { margin-top: 12px; font-size: 13px; }
+      .lh-qv__status { min-height: 240px; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-qv__dialog,
+    #shopify-section-{{ section.id }} .lh-qv__overlay {
+      transition: none;
+    }
+  }
+{% endstyle %}
+
+<div class="lh-qv" data-lh-qv aria-hidden="true" inert>
+  <div class="lh-qv__overlay" data-lh-qv-close></div>
+  <div
+    class="lh-qv__dialog"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="LhQuickViewTitle"
+    tabindex="-1"
+    data-lh-qv-dialog
+  >
+    <span class="lh-qv__handle" aria-hidden="true"></span>
+    <div data-lh-qv-body></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var SECTION_ID = {{ section.id | json }};
+    var ROOT_URL = (window.Shopify && Shopify.routes && Shopify.routes.root) || '/';
+    var cache = {};      // handle -> product HTML (one fetch per product per visit)
+    var lastFocus = null;
+    var requestId = 0;   // ignore responses from a product the user already moved away from
+
+    function sectionEl() { return document.getElementById('shopify-section-' + SECTION_ID); }
+    function modal() { var s = sectionEl(); return s && s.querySelector('[data-lh-qv]'); }
+    function body() { var m = modal(); return m && m.querySelector('[data-lh-qv-body]'); }
+
+    /* ---------- fetch product markup ---------- */
+    function loadProduct(handle) {
+      if (cache[handle]) return Promise.resolve(cache[handle]);
+      var url = ROOT_URL + 'products/' + encodeURIComponent(handle) + '?section_id=lh-quick-view-content';
+      return fetch(url)
+        .then(function (r) {
+          if (!r.ok) throw new Error('Could not load product');
+          return r.text();
+        })
+        .then(function (html) {
+          var doc = new DOMParser().parseFromString(html, 'text/html');
+          var product = doc.querySelector('[data-lh-qv-product]');
+          if (!product) throw new Error('Product not found');
+          cache[handle] = product.outerHTML;
+          return cache[handle];
+        });
+    }
+
+    /* ---------- open / close ---------- */
+    function open(handle) {
+      var m = modal();
+      var b = body();
+      if (!m || !b) return;
+
+      var id = ++requestId;
+      lastFocus = document.activeElement;
+      b.innerHTML = '<div class="lh-qv__status" aria-live="polite"><span class="lh-qv__spinner" aria-hidden="true"></span><span class="visually-hidden">Loading</span></div>';
+
+      m.removeAttribute('inert');
+      m.setAttribute('aria-hidden', 'false');
+      m.classList.add('is-open');
+      document.documentElement.style.overflow = 'hidden';
+      m.querySelector('[data-lh-qv-dialog]').focus();
+
+      loadProduct(handle)
+        .then(function (html) {
+          if (id !== requestId) return;
+          b.innerHTML = html;
+          initPicker(b.querySelector('[data-lh-qv-product]'));
+          var close = b.querySelector('[data-lh-qv-close]');
+          if (close) close.focus();
+        })
+        .catch(function () {
+          if (id !== requestId) return;
+          b.innerHTML = '<div class="lh-qv__status">Sorry, this product could not be loaded.</div>';
+        });
+    }
+
+    // handoff = true when the cart drawer is taking over: keep the page scroll
+    // locked and let the drawer manage focus
+    function close(handoff) {
+      var m = modal();
+      if (!m || !m.classList.contains('is-open')) return;
+      requestId++;
+      m.classList.remove('is-open');
+      m.setAttribute('aria-hidden', 'true');
+      m.setAttribute('inert', '');
+      if (handoff) return;
+      document.documentElement.style.overflow = '';
+      if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+    }
+
+    function isOpen() {
+      var m = modal();
+      return !!(m && m.classList.contains('is-open'));
+    }
+
+    /* ---------- variant picker ---------- */
+    function initPicker(root) {
+      if (!root) return;
+      var variants = [];
+      try { variants = JSON.parse(root.querySelector('[data-lh-qv-variants]').textContent); } catch (e) {}
+
+      var form = root.querySelector('[data-lh-qv-form]');
+      var priceEl = root.querySelector('[data-lh-qv-price]');
+      var img = root.querySelector('.lh-qv__media img');
+      var atc = root.querySelector('[data-lh-qv-atc]');
+      var atcLabel = root.querySelector('[data-lh-qv-atc-label]');
+      var errorEl = root.querySelector('[data-lh-qv-error]');
+      var inputs = Array.prototype.slice.call(root.querySelectorAll('[data-lh-qv-option]'));
+      var optionCount = variants.length ? variants[0].options.length : 0;
+
+      // current selection by option position (index 0..n-1); null = not chosen yet
+      function selection() {
+        var sel = [];
+        for (var i = 0; i < optionCount; i++) sel.push(null);
+        inputs.forEach(function (el) {
+          var pos = parseInt(el.getAttribute('data-lh-qv-option'), 10) - 1;
+          if (el.type === 'radio') { if (el.checked) sel[pos] = el.value; }
+          else if (el.value) sel[pos] = el.value;
+        });
+        return sel;
+      }
+
+      // variants that agree with every chosen option (ignoring `skip` position)
+      function matching(sel, skip) {
+        return variants.filter(function (v) {
+          return v.options.every(function (val, i) { return i === skip || sel[i] === null || sel[i] === val; });
+        });
+      }
+
+      function update() {
+        var sel = selection();
+        var complete = sel.every(function (v) { return v !== null; });
+        var exact = complete ? matching(sel)[0] : null;
+        var preview = exact || matching(sel).filter(function (v) { return v.available; })[0] || matching(sel)[0];
+
+        // disabled states: a value is unavailable if no in-stock variant has it
+        // together with the other options already chosen
+        inputs.forEach(function (el) {
+          var pos = parseInt(el.getAttribute('data-lh-qv-option'), 10) - 1;
+          var others = matching(sel, pos).filter(function (v) { return v.available; });
+          if (el.type === 'radio') {
+            el.disabled = !others.some(function (v) { return v.options[pos] === el.value; });
+          } else {
+            Array.prototype.forEach.call(el.options, function (opt) {
+              if (!opt.value) return;
+              opt.disabled = !others.some(function (v) { return v.options[pos] === opt.value; });
+            });
+            el.classList.toggle('is-placeholder', !el.value);
+          }
+        });
+
+        if (preview) {
+          priceEl.textContent = preview.price;
+          if (preview.image && img && img.getAttribute('src') !== preview.image) {
+            img.removeAttribute('srcset');
+            img.src = preview.image;
+          }
+        }
+
+        var soldOut = exact && !exact.available;
+        atc.disabled = !!soldOut;
+        atcLabel.textContent = soldOut ? 'Sold out' : 'Add to cart';
+        return exact;
+      }
+
+      inputs.forEach(function (el) {
+        el.addEventListener('change', function () {
+          errorEl.textContent = '';
+          el.classList.remove('is-error');
+          update();
+        });
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var variant = optionCount ? update() : variants[0];
+
+        if (!variant) {
+          // point at the first option still missing
+          var missing = inputs.filter(function (el) { return el.tagName === 'SELECT' && !el.value; })[0];
+          errorEl.textContent = 'Please choose your ' + (missing ? missing.labels[0].textContent.trim().toLowerCase() : 'options') + '.';
+          if (missing) { missing.classList.add('is-error'); missing.focus(); }
+          return;
+        }
+
+        if (!window.LHCart) {
+          window.location.href = ROOT_URL + 'cart/add?id=' + variant.id + '&quantity=1';
+          return;
+        }
+
+        atc.classList.add('is-loading');
+        atc.disabled = true;
+        window.LHCart.add(variant.id, 1, { returnFocus: lastFocus })
+          .then(function () {
+            close(true);
+          })
+          .catch(function (err) {
+            errorEl.textContent = err.message;
+          })
+          .finally(function () {
+            atc.classList.remove('is-loading');
+            atc.disabled = false;
+          });
+      });
+
+      update();
+    }
+
+    /* ---------- events (document-level, bound once) ---------- */
+    if (!window.__lhQuickViewBound) {
+      window.__lhQuickViewBound = true;
+
+      document.addEventListener('click', function (e) {
+        var trigger = e.target.closest('[data-lh-quickview]');
+        if (trigger) {
+          e.preventDefault();
+          open(trigger.getAttribute('data-lh-quickview'));
+          return;
+        }
+        if (e.target.closest('[data-lh-qv-close]') && isOpen()) close();
+      });
+
+      document.addEventListener('keydown', function (e) {
+        if (!isOpen()) return;
+        if (e.key === 'Escape') { close(); return; }
+        if (e.key !== 'Tab') return;
+        // trap focus inside the dialog
+        var dialog = modal().querySelector('[data-lh-qv-dialog]');
+        var items = Array.prototype.filter.call(
+          dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select'),
+          function (el) { return el.offsetParent !== null; }
+        );
+        if (!items.length) return;
+        var first = items[0];
+        var last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      });
+
+      document.addEventListener('lh:quickview:open', function (e) {
+        if (e.detail && e.detail.handle) open(e.detail.handle);
+      });
+    }
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus quick view",
+  "tag": "div",
+  "class": "lh-quick-view-section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#FFFFFF" },
+    { "type": "color", "id": "text_color", "label": "Text", "default": "#2B2A26" },
+    { "type": "color", "id": "muted_color", "label": "Muted text", "default": "#6E6B64" },
+    { "type": "color", "id": "border_color", "label": "Borders", "default": "#DEDAD3" },
+    { "type": "color", "id": "selected_bg", "label": "Selected colour option", "default": "#F5F2ED" },
+    { "type": "color", "id": "media_bg", "label": "Image background", "default": "#EFE9DF" },
+    { "type": "color", "id": "btn_bg", "label": "Button background", "default": "#2B2A26" },
+    { "type": "color", "id": "btn_text", "label": "Button text", "default": "#F5F2ED" }
+  ]
+}
+{% endschema %}
