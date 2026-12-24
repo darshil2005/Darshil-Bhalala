@@ -74,9 +74,53 @@
         "enable_animation": true,
         "anim_duration": 700
       }
+    },
+    "lh_marquee": {
+      "type": "lh-marquee",
+      "blocks": {
+        "item_1": {
+          "type": "item",
+          "settings": {
+            "text": "Organic cotton"
+          }
+        },
+        "item_2": {
+          "type": "item",
+          "settings": {
+            "text": "Made to last"
+          }
+        },
+        "item_3": {
+          "type": "item",
+          "settings": {
+            "text": "Sizes XS to L"
+          }
+        },
+        "item_4": {
+          "type": "item",
+          "settings": {
+            "text": "Free returns"
+          }
+        },
+        "item_5": {
+          "type": "item",
+          "settings": {
+            "text": "Ethically made"
+          }
+        }
+      },
+      "block_order": [
+        "item_1",
+        "item_2",
+        "item_3",
+        "item_4",
+        "item_5"
+      ],
+      "settings": {}
     }
   },
   "order": [
-    "lh_hero"
+    "lh_hero",
+    "lh_marquee"
   ]
 }
