@@ -233,7 +233,7 @@
 {% endstyle %}
 
 <header class="lh-header" role="banner">
-  <a href="{{ routes.root_url }}" class="lh-header__logo lh-anim" style="--i: 0">
+  <a href="{{ routes.root_url }}" class="lh-header__logo ff-heading lh-anim" style="--i: 0">
     {%- if section.settings.logo_image != blank -%}
       <img
         src="{{ section.settings.logo_image | image_url: width: 400 }}"
@@ -528,7 +528,7 @@
       "max": 40,
       "step": 1,
       "unit": "px",
-      "default": 20
+      "default": 18
     },
     {
       "type": "header",
