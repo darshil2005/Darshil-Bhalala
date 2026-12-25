@@ -1,0 +1,257 @@
+{%- comment -%}
+  Loomhaus announcement bar
+  - Messages are blocks (text + optional link).
+  - Desktop: all messages in one centred row, separated by a star.
+  - Mobile: one message at a time, cross-fading every few seconds
+    (pauses on hover/focus, and doesn't rotate for reduced-motion users).
+{%- endcomment -%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-ann-bg: {{ section.settings.bg_color }};
+    --lh-ann-text: {{ section.settings.text_color }};
+    --lh-ann-icon: {{ section.settings.icon_color }};
+    --lh-ann-size: {{ section.settings.font_size_d }}px;
+    --lh-ann-gap: {{ section.settings.gap_d }}px;
+    --lh-ann-pad-y: {{ section.settings.padding_y_d }}px;
+
+    background-color: var(--lh-ann-bg);
+    color: var(--lh-ann-text);
+    letter-spacing: 0;
+
+    .lh-ann {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: var(--lh-ann-pad-y) 18px;
+    }
+
+    .lh-ann__list {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .lh-ann__item {
+      display: flex;
+      align-items: center;
+      gap: var(--lh-ann-gap);
+      font-size: var(--lh-ann-size);
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+    /* star between messages (not after the last one) */
+    .lh-ann__item + .lh-ann__item::before {
+      content: '';
+      display: block;
+      width: 10px;
+      height: 10px;
+      margin-left: var(--lh-ann-gap);
+      background: var(--lh-ann-icon);
+      /* same 4-point star as the marquee, as a mask so it takes the colour setting */
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 0c.4 3.4 2.9 6 7 7-4.1 1-6.6 3.6-7 7-.4-3.4-2.9-6-7-7 4.1-1 6.6-3.6 7-7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M7 0c.4 3.4 2.9 6 7 7-4.1 1-6.6 3.6-7 7-.4-3.4-2.9-6-7-7 4.1-1 6.6-3.6 7-7Z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    .lh-ann__link {
+      color: inherit;
+      text-decoration: none;
+      text-underline-offset: 3px;
+    }
+
+    .lh-ann__link:hover { text-decoration: underline; }
+
+    .lh-ann__link:focus-visible {
+      outline: 2px solid var(--lh-ann-text);
+      outline-offset: 2px;
+    }
+  }
+
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      --lh-ann-size: {{ section.settings.font_size_m }}px;
+      --lh-ann-pad-y: {{ section.settings.padding_y_m }}px;
+
+      /* stack messages in one grid cell and show one at a time */
+      .lh-ann__list {
+        display: grid;
+        width: 100%;
+      }
+
+      .lh-ann__item {
+        grid-area: 1 / 1;
+        justify-content: center;
+        white-space: normal;
+        text-align: center;
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity 0.5s ease, visibility 0.5s;
+      }
+
+      .lh-ann__item.is-active {
+        opacity: 1;
+        visibility: visible;
+      }
+
+      .lh-ann__item + .lh-ann__item::before { display: none; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-ann__item { transition: none; }
+  }
+{% endstyle %}
+
+{%- if section.blocks.size > 0 -%}
+  <div class="lh-ann" role="region" aria-label="Announcements" data-lh-ann>
+    <ul class="lh-ann__list" role="list">
+      {%- for block in section.blocks -%}
+        <li class="lh-ann__item{% if forloop.first %} is-active{% endif %}" data-lh-ann-item {{ block.shopify_attributes }}>
+          {%- if block.settings.link != blank -%}
+            <a href="{{ block.settings.link }}" class="lh-ann__link">{{ block.settings.text | escape }}</a>
+          {%- else -%}
+            <span>{{ block.settings.text | escape }}</span>
+          {%- endif -%}
+        </li>
+      {%- endfor -%}
+    </ul>
+  </div>
+{%- endif -%}
+
+<script>
+  (function () {
+    var sectionId = {{ section.id | json }};
+    var delay = {{ section.settings.rotate_speed | times: 1000 | json }};
+    var mobile = window.matchMedia('(max-width: 749px)');
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function init() {
+      var root = document.getElementById('shopify-section-' + sectionId);
+      if (!root) return;
+      var bar = root.querySelector('[data-lh-ann]');
+      if (!bar) return;
+      var items = bar.querySelectorAll('[data-lh-ann-item]');
+
+      // clear a timer from a previous render (theme editor)
+      if (root.__lhTimer) clearInterval(root.__lhTimer);
+      if (items.length < 2) return;
+
+      var index = 0;
+      var paused = false;
+
+      function show(i) {
+        index = (i + items.length) % items.length;
+        items.forEach(function (el, n) {
+          el.classList.toggle('is-active', n === index);
+          // only the visible message is announced / focusable on mobile
+          if (mobile.matches) el.setAttribute('aria-hidden', n === index ? 'false' : 'true');
+          else el.removeAttribute('aria-hidden');
+        });
+      }
+
+      function tick() {
+        if (paused || !mobile.matches || reduced.matches) return;
+        show(index + 1);
+      }
+
+      bar.addEventListener('mouseenter', function () { paused = true; });
+      bar.addEventListener('mouseleave', function () { paused = false; });
+      bar.addEventListener('focusin', function () { paused = true; });
+      bar.addEventListener('focusout', function () { paused = false; });
+      mobile.addEventListener('change', function () { show(index); });
+
+      show(0);
+      root.__lhTimer = setInterval(tick, delay);
+    }
+
+    if (document.readyState !== 'loading') init();
+    else document.addEventListener('DOMContentLoaded', init);
+
+    document.addEventListener('shopify:section:load', function (e) {
+      if (e.detail && e.detail.sectionId === sectionId) init();
+    });
+
+    // theme editor: jump to a message when its block is selected
+    document.addEventListener('shopify:block:select', function (e) {
+      var root = document.getElementById('shopify-section-' + sectionId);
+      if (!root || !root.contains(e.target)) return;
+      root.querySelectorAll('[data-lh-ann-item]').forEach(function (el) {
+        el.classList.toggle('is-active', el === e.target);
+      });
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus announcement",
+  "tag": "div",
+  "class": "lh-announcement-section",
+  "enabled_on": {
+    "groups": ["header"]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "Mobile rotation"
+    },
+    {
+      "type": "range",
+      "id": "rotate_speed",
+      "label": "Change message every",
+      "info": "On mobile, messages show one at a time.",
+      "min": 2,
+      "max": 10,
+      "step": 1,
+      "unit": "s",
+      "default": 4
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#2A2A26" },
+    { "type": "color", "id": "text_color", "label": "Text", "default": "#F5F2ED" },
+    { "type": "color", "id": "icon_color", "label": "Star icon", "default": "#E5E1D8" },
+    {
+      "type": "header",
+      "content": "Text size"
+    },
+    { "type": "range", "id": "font_size_d", "label": "Text size (desktop)", "min": 10, "max": 20, "step": 1, "unit": "px", "default": 13 },
+    { "type": "range", "id": "font_size_m", "label": "Text size (mobile)", "min": 10, "max": 18, "step": 1, "unit": "px", "default": 12 },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    { "type": "range", "id": "gap_d", "label": "Space around star", "min": 8, "max": 80, "step": 1, "unit": "px", "default": 46 },
+    { "type": "range", "id": "padding_y_d", "label": "Top/bottom padding (desktop)", "min": 0, "max": 30, "step": 1, "unit": "px", "default": 10 },
+    { "type": "range", "id": "padding_y_m", "label": "Top/bottom padding (mobile)", "min": 0, "max": 30, "step": 1, "unit": "px", "default": 8 }
+  ],
+  "blocks": [
+    {
+      "type": "message",
+      "name": "Message",
+      "settings": [
+        { "type": "text", "id": "text", "label": "Text", "default": "Free shipping on orders over ₹999" },
+        { "type": "url", "id": "link", "label": "Link (optional)" }
+      ]
+    }
+  ],
+  "max_blocks": 4,
+  "presets": [
+    {
+      "name": "Loomhaus announcement",
+      "blocks": [
+        { "type": "message", "settings": { "text": "Free shipping on orders over ₹999" } },
+        { "type": "message", "settings": { "text": "Use code LOOM10 for 10% off your first order" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

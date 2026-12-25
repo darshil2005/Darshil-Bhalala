@@ -11,37 +11,35 @@
   "name": "t:sections.header.name",
   "type": "header",
   "sections": {
-    "announcement-bar": {
-      "type": "announcement-bar",
+    "lh-header": {
+      "type": "lh-header",
+      "settings": {}
+    },
+    "lh_announcement": {
+      "type": "lh-announcement",
       "blocks": {
-        "announcement-bar-0": {
-          "type": "announcement",
+        "msg_1": {
+          "type": "message",
           "settings": {
-            "text": "Welcome to our store",
-            "link": ""
+            "text": "Free shipping on orders over ₹999"
+          }
+        },
+        "msg_2": {
+          "type": "message",
+          "settings": {
+            "text": "Use code LOOM10 for 10% off your first order"
           }
         }
       },
       "block_order": [
-        "announcement-bar-0"
+        "msg_1",
+        "msg_2"
       ],
-      "settings": {
-        "auto_rotate": false,
-        "change_slides_speed": 5,
-        "color_scheme": "scheme-1",
-        "show_line_separator": true,
-        "show_social": false,
-        "enable_country_selector": false,
-        "enable_language_selector": false
-      }
-    },
-    "lh-header": {
-      "type": "lh-header",
       "settings": {}
     }
   },
   "order": [
-    "announcement-bar",
+    "lh_announcement",
     "lh-header"
   ]
 }

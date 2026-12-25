@@ -32,7 +32,7 @@
     --lh-h-tagline-size: {{ section.settings.tagline_size_d }}px;
     --lh-h-anim-dur: {{ section.settings.anim_duration }}ms;
 
-    {%- if section.settings.sticky != 'none' %}
+    {%- if section.settings.sticky_enable %}
       /* the section wrapper is a direct child of <body>, so sticky works without extra markup */
       position: sticky;
       top: 0;
@@ -301,7 +301,8 @@
   (function () {
     var sectionId = {{ section.id | json }};
     var animate = {{ section.settings.enable_animation | json }};
-    var stickyMode = {{ section.settings.sticky | json }};
+    var stickyOn = {{ section.settings.sticky_enable | json }};
+    var hideOnScroll = {{ section.settings.hide_on_scroll | json }};
 
     /* ---------- entrance animation (header is at the top, so it runs on load) ---------- */
     function initAnimation() {
@@ -378,15 +379,15 @@
     }
 
     /* ---------- sticky header ----------
-       'always'       -> stays pinned at the top
-       'on-scroll-up' -> slides away while scrolling down, comes back as soon as
-                         the shopper scrolls up */
+       Sticky header ON                -> pinned at the top
+       + Hide on scroll down ON        -> translateY(-100%) while scrolling down,
+                                          slides back as soon as the shopper scrolls up */
     function initSticky() {
       var root = document.getElementById('shopify-section-' + sectionId);
       // remove a handler left over from a previous render in the theme editor
       if (window.__lhHeaderScroll) window.removeEventListener('scroll', window.__lhHeaderScroll);
       window.__lhHeaderScroll = null;
-      if (!root || stickyMode === 'none') return;
+      if (!root || !stickyOn) return;
 
       var lastY = window.scrollY;
       var ticking = false;
@@ -398,7 +399,7 @@
         var stuck = y > start;
         root.classList.toggle('is-stuck', stuck);
 
-        if (stickyMode === 'on-scroll-up') {
+        if (hideOnScroll) {
           var delta = y - lastY;
           if (Math.abs(delta) > 4) {
             // hide only once scrolled past the header's own height
@@ -542,15 +543,17 @@
       "content": "Sticky header"
     },
     {
-      "type": "select",
-      "id": "sticky",
+      "type": "checkbox",
+      "id": "sticky_enable",
       "label": "Sticky header",
-      "options": [
-        { "value": "none", "label": "None" },
-        { "value": "always", "label": "Always" },
-        { "value": "on-scroll-up", "label": "On scroll up" }
-      ],
-      "default": "on-scroll-up"
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_on_scroll",
+      "label": "Hide on scroll down, show on scroll up",
+      "info": "Works when Sticky header is on.",
+      "default": true
     },
     {
       "type": "header",
