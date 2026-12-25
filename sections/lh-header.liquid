@@ -32,8 +32,15 @@
     --lh-h-tagline-size: {{ section.settings.tagline_size_d }}px;
     --lh-h-anim-dur: {{ section.settings.anim_duration }}ms;
 
-    position: relative;
-    z-index: 4;
+    {%- if section.settings.sticky != 'none' %}
+      /* the section wrapper is a direct child of <body>, so sticky works without extra markup */
+      position: sticky;
+      top: 0;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+    {%- else %}
+      position: relative;
+    {%- endif %}
+    z-index: 40;
     background-color: var(--lh-h-bg);
     color: var(--lh-h-text);
     {%- if section.settings.show_border %}
@@ -177,6 +184,15 @@
     }
   }
 
+  /* sticky: hidden while scrolling down, back on scroll up */
+  #shopify-section-{{ section.id }}.is-hidden {
+    transform: translateY(-100%);
+  }
+
+  #shopify-section-{{ section.id }}.is-stuck {
+    box-shadow: 0 6px 20px -12px rgba(43, 42, 38, 0.35);
+  }
+
   #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim {
     opacity: 0;
     transform: translateY(-8px);
@@ -225,6 +241,7 @@
       transform: none;
       transition: none;
     }
+    #shopify-section-{{ section.id }},
     #shopify-section-{{ section.id }} .lh-header__btn-arrow,
     #shopify-section-{{ section.id }} .lh-header__badge {
       transition: none;
@@ -284,6 +301,7 @@
   (function () {
     var sectionId = {{ section.id | json }};
     var animate = {{ section.settings.enable_animation | json }};
+    var stickyMode = {{ section.settings.sticky | json }};
 
     /* ---------- entrance animation (header is at the top, so it runs on load) ---------- */
     function initAnimation() {
@@ -359,14 +377,60 @@
       });
     }
 
-    if (document.readyState !== 'loading') {
+    /* ---------- sticky header ----------
+       'always'       -> stays pinned at the top
+       'on-scroll-up' -> slides away while scrolling down, comes back as soon as
+                         the shopper scrolls up */
+    function initSticky() {
+      var root = document.getElementById('shopify-section-' + sectionId);
+      // remove a handler left over from a previous render in the theme editor
+      if (window.__lhHeaderScroll) window.removeEventListener('scroll', window.__lhHeaderScroll);
+      window.__lhHeaderScroll = null;
+      if (!root || stickyMode === 'none') return;
+
+      var lastY = window.scrollY;
+      var ticking = false;
+
+      function onFrame() {
+        ticking = false;
+        var y = Math.max(window.scrollY, 0);
+        var start = root.offsetTop; // header starts below the announcement bar
+        var stuck = y > start;
+        root.classList.toggle('is-stuck', stuck);
+
+        if (stickyMode === 'on-scroll-up') {
+          var delta = y - lastY;
+          if (Math.abs(delta) > 4) {
+            // hide only once scrolled past the header's own height
+            root.classList.toggle('is-hidden', delta > 0 && y > start + root.offsetHeight);
+            lastY = y;
+          }
+          if (!stuck) root.classList.remove('is-hidden');
+        }
+      }
+
+      window.__lhHeaderScroll = function () {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(onFrame);
+      };
+      window.addEventListener('scroll', window.__lhHeaderScroll, { passive: true });
+      onFrame();
+    }
+
+    function initAll() {
       initAnimation();
+      initSticky();
+    }
+
+    if (document.readyState !== 'loading') {
+      initAll();
     } else {
-      document.addEventListener('DOMContentLoaded', initAnimation);
+      document.addEventListener('DOMContentLoaded', initAll);
     }
 
     document.addEventListener('shopify:section:load', function (e) {
-      if (e.detail && e.detail.sectionId === sectionId) initAnimation();
+      if (e.detail && e.detail.sectionId === sectionId) initAll();
     });
   })();
 </script>
@@ -472,6 +536,21 @@
       "step": 1,
       "unit": "px",
       "default": 15
+    },
+    {
+      "type": "header",
+      "content": "Sticky header"
+    },
+    {
+      "type": "select",
+      "id": "sticky",
+      "label": "Sticky header",
+      "options": [
+        { "value": "none", "label": "None" },
+        { "value": "always", "label": "Always" },
+        { "value": "on-scroll-up", "label": "On scroll up" }
+      ],
+      "default": "on-scroll-up"
     },
     {
       "type": "header",
