@@ -1,0 +1,378 @@
+{%- comment -%}
+  Loomhaus footer
+  - Brand (logo text or image + tagline) on the left.
+  - Menu columns are blocks; each picks a menu from Online Store -> Navigation,
+    so links are managed in Shopify, not hard-coded.
+  - Desktop: menus sit in a fixed-width area on the right, spread edge to edge.
+    Mobile: brand on top, menus in two columns below.
+{%- endcomment -%}
+
+{%- liquid
+  assign menu_blocks = section.blocks | where: 'type', 'menu'
+-%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-ft-bg: {{ section.settings.bg_color }};
+    --lh-ft-logo: {{ section.settings.logo_color }};
+    --lh-ft-text: {{ section.settings.text_color }};
+    --lh-ft-heading: {{ section.settings.heading_color }};
+
+    --lh-ft-pad-top: {{ section.settings.padding_top_d }}px;
+    --lh-ft-pad-bottom: {{ section.settings.padding_bottom_d }}px;
+    --lh-ft-pad-x: 96px;
+    --lh-ft-logo-size: {{ section.settings.logo_size_d }}px;
+    --lh-ft-menus-w: {{ section.settings.menus_width_d }}px;
+    --lh-ft-anim-dur: {{ section.settings.anim_duration }}ms;
+
+    background-color: var(--lh-ft-bg);
+    color: var(--lh-ft-text);
+    letter-spacing: 0;
+
+    .lh-ft {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 48px;
+      max-width: calc(1248px + (var(--lh-ft-pad-x) * 2));
+      margin: 0 auto;
+      padding: var(--lh-ft-pad-top) var(--lh-ft-pad-x) var(--lh-ft-pad-bottom);
+    }
+
+    /* ---- brand ---- */
+    .lh-ft__brand { min-width: 0; }
+
+    .lh-ft__logo {
+      display: inline-block;
+      margin: 4px 0 0;
+      color: var(--lh-ft-logo);
+      font-size: var(--lh-ft-logo-size);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+
+    .lh-ft__logo img {
+      display: block;
+      width: {{ section.settings.logo_width }}px;
+      height: auto;
+    }
+
+    .lh-ft__tagline {
+      margin: 18px 0 0;
+      font-size: 14px;
+      line-height: 1.4;
+      color: var(--lh-ft-text);
+    }
+
+    /* ---- menus ---- */
+    .lh-ft__menus {
+      flex: 0 0 auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 40px;
+      width: min(var(--lh-ft-menus-w), 100%);
+    }
+
+    .lh-ft__heading {
+      margin: 0 0 16px;
+      color: var(--lh-ft-heading);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .lh-ft__links {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .lh-ft__link {
+      position: relative;
+      display: inline-block;
+      color: var(--lh-ft-text);
+      font-size: 14px;
+      line-height: 1.4;
+      text-decoration: none;
+    }
+
+    /* underline grows in from the left on hover */
+    .lh-ft__link::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 1px;
+      background: currentColor;
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.25s ease;
+    }
+
+    .lh-ft__link:hover::after,
+    .lh-ft__link[aria-current="page"]::after { transform: scaleX(1); }
+
+    .lh-ft__link:focus-visible,
+    .lh-ft__logo:focus-visible {
+      outline: 2px solid var(--lh-ft-text);
+      outline-offset: 3px;
+    }
+
+    .lh-ft__hint {
+      font-size: 13px;
+      opacity: 0.7;
+    }
+
+    /* ---- entrance ---- */
+    .lh-anim {
+      transition: opacity var(--lh-ft-anim-dur) ease, transform var(--lh-ft-anim-dur) cubic-bezier(0.22, 1, 0.36, 1);
+      transition-delay: calc(var(--i, 0) * 90ms);
+    }
+  }
+
+  #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim:not(.is-in) {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+
+  @media (max-width: 1550px) {
+    #shopify-section-{{ section.id }} { --lh-ft-pad-x: 80px; }
+  }
+
+  @media (max-width: 1350px) {
+    #shopify-section-{{ section.id }} {
+      --lh-ft-pad-x: 56px;
+      --lh-ft-menus-w: calc({{ section.settings.menus_width_d }}px * 0.8);
+    }
+  }
+
+  @media (max-width: 989px) {
+    #shopify-section-{{ section.id }} {
+      --lh-ft-pad-x: 32px;
+      --lh-ft-menus-w: 50%;
+    }
+  }
+
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      --lh-ft-pad-top: {{ section.settings.padding_top_m }}px;
+      --lh-ft-pad-bottom: {{ section.settings.padding_bottom_m }}px;
+      --lh-ft-pad-x: 18px;
+      --lh-ft-logo-size: {{ section.settings.logo_size_m }}px;
+
+      .lh-ft {
+        flex-direction: column;
+        gap: 26px;
+      }
+
+      .lh-ft__logo { margin-top: 0; }
+      .lh-ft__tagline { margin-top: 16px; }
+
+      .lh-ft__menus {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, {{ section.settings.menu_col_m }}px));
+        justify-content: start;
+        gap: 28px 0;
+        width: 100%;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-anim,
+    #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim:not(.is-in) {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+    #shopify-section-{{ section.id }} .lh-ft__link::after { transition: none; }
+  }
+{% endstyle %}
+
+<footer class="lh-ft">
+  <div class="lh-ft__brand lh-anim" style="--i: 0">
+    <a href="{{ routes.root_url }}" class="lh-ft__logo ff-heading">
+      {%- if section.settings.logo_image != blank -%}
+        <img
+          src="{{ section.settings.logo_image | image_url: width: 400 }}"
+          alt="{{ section.settings.logo_image.alt | default: shop.name | escape }}"
+          width="{{ section.settings.logo_image.width }}"
+          height="{{ section.settings.logo_image.height }}"
+          loading="lazy"
+        >
+      {%- else -%}
+        {{ section.settings.logo_text | default: shop.name | escape }}
+      {%- endif -%}
+    </a>
+    {%- if section.settings.tagline != blank -%}
+      <p class="lh-ft__tagline">{{ section.settings.tagline | escape }}</p>
+    {%- endif -%}
+  </div>
+
+  {%- if menu_blocks.size > 0 -%}
+    <div class="lh-ft__menus">
+      {%- for block in menu_blocks -%}
+        {%- assign menu = block.settings.menu -%}
+        <nav
+          class="lh-ft__menu lh-anim"
+          style="--i: {{ forloop.index }}"
+          aria-label="{{ block.settings.heading | default: menu.title | escape }}"
+          {{ block.shopify_attributes }}
+        >
+          {%- assign heading = block.settings.heading | default: menu.title -%}
+          {%- if heading != blank -%}
+            <h2 class="lh-ft__heading">{{ heading | escape }}</h2>
+          {%- endif -%}
+
+          {%- if menu.links.size > 0 -%}
+            <ul class="lh-ft__links" role="list">
+              {%- for link in menu.links -%}
+                <li>
+                  <a
+                    href="{{ link.url }}"
+                    class="lh-ft__link"
+                    {% if link.current %}aria-current="page"{% endif %}
+                  >
+                    {{- link.title | escape -}}
+                  </a>
+                </li>
+              {%- endfor -%}
+            </ul>
+          {%- elsif request.design_mode -%}
+            <p class="lh-ft__hint">Choose a menu for this column.</p>
+          {%- endif -%}
+        </nav>
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+</footer>
+
+<script>
+  (function () {
+    var sectionId = {{ section.id | json }};
+    var animate = {{ section.settings.enable_animation | json }};
+
+    function init() {
+      var root = document.getElementById('shopify-section-' + sectionId);
+      if (!root || !animate) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!('IntersectionObserver' in window)) return;
+
+      root.setAttribute('data-animate-ready', '');
+
+      // The footer is short and at the very bottom, so trigger as soon as it
+      // enters — a 30% inset could stop it ever being reached on tall screens.
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-in');
+          io.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px', threshold: 0 });
+
+      requestAnimationFrame(function () {
+        root.querySelectorAll('.lh-anim').forEach(function (el) { io.observe(el); });
+      });
+    }
+
+    if (document.readyState !== 'loading') init();
+    else document.addEventListener('DOMContentLoaded', init);
+
+    document.addEventListener('shopify:section:load', function (e) {
+      if (e.detail && e.detail.sectionId === sectionId) init();
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus footer",
+  "tag": "div",
+  "class": "lh-footer-section",
+  "enabled_on": {
+    "groups": ["footer"]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "Brand"
+    },
+    { "type": "text", "id": "logo_text", "label": "Logo text", "info": "Used when no logo image is selected.", "default": "Loomhaus" },
+    { "type": "image_picker", "id": "logo_image", "label": "Logo image (optional)" },
+    { "type": "range", "id": "logo_width", "label": "Logo image width", "min": 60, "max": 300, "step": 5, "unit": "px", "default": 150 },
+    { "type": "text", "id": "tagline", "label": "Tagline", "default": "Clothes made to be worn for years, not seasons." },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "range",
+      "id": "menus_width_d",
+      "label": "Menu area width (desktop)",
+      "info": "Menus spread across this width on the right.",
+      "min": 200,
+      "max": 800,
+      "step": 10,
+      "unit": "px",
+      "default": 550
+    },
+    { "type": "range", "id": "menu_col_m", "label": "Menu column width (mobile)", "min": 100, "max": 200, "step": 2, "unit": "px", "default": 144 },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#2A2A26" },
+    { "type": "color", "id": "logo_color", "label": "Logo", "default": "#E5E1D8" },
+    { "type": "color", "id": "heading_color", "label": "Menu headings", "default": "#D9D4C7" },
+    { "type": "color", "id": "text_color", "label": "Text and links", "default": "#F5F2ED" },
+    {
+      "type": "header",
+      "content": "Text size"
+    },
+    { "type": "range", "id": "logo_size_d", "label": "Logo text (desktop)", "min": 18, "max": 48, "step": 1, "unit": "px", "default": 30 },
+    { "type": "range", "id": "logo_size_m", "label": "Logo text (mobile)", "min": 16, "max": 40, "step": 1, "unit": "px", "default": 26 },
+    {
+      "type": "header",
+      "content": "Padding"
+    },
+    { "type": "range", "id": "padding_top_d", "label": "Padding top (desktop)", "min": 0, "max": 160, "step": 2, "unit": "px", "default": 56 },
+    { "type": "range", "id": "padding_bottom_d", "label": "Padding bottom (desktop)", "min": 0, "max": 160, "step": 2, "unit": "px", "default": 56 },
+    { "type": "range", "id": "padding_top_m", "label": "Padding top (mobile)", "min": 0, "max": 120, "step": 2, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding_bottom_m", "label": "Padding bottom (mobile)", "min": 0, "max": 120, "step": 2, "unit": "px", "default": 40 },
+    {
+      "type": "header",
+      "content": "Animation"
+    },
+    { "type": "checkbox", "id": "enable_animation", "label": "Animate on scroll", "default": true },
+    { "type": "range", "id": "anim_duration", "label": "Animation duration", "min": 200, "max": 1500, "step": 50, "unit": "ms", "default": 600 }
+  ],
+  "blocks": [
+    {
+      "type": "menu",
+      "name": "Menu column",
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading", "info": "Leave blank to use the menu's name." },
+        { "type": "link_list", "id": "menu", "label": "Menu" }
+      ]
+    }
+  ],
+  "max_blocks": 4,
+  "presets": [
+    {
+      "name": "Loomhaus footer",
+      "blocks": [
+        { "type": "menu", "settings": { "heading": "Shop" } },
+        { "type": "menu", "settings": { "heading": "Help" } }
+      ]
+    }
+  ]
+}
+{% endschema %}
