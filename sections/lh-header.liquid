@@ -395,7 +395,10 @@
       function onFrame() {
         ticking = false;
         var y = Math.max(window.scrollY, 0);
-        var start = root.offsetTop; // header starts below the announcement bar
+        // Where the header starts = bottom of whatever sits above it (announcement bar).
+        // Can't use root.offsetTop: for a sticky element it reports the stuck position.
+        var prev = root.previousElementSibling;
+        var start = prev ? prev.offsetTop + prev.offsetHeight : 0;
         var stuck = y > start;
         root.classList.toggle('is-stuck', stuck);
 
