@@ -219,11 +219,16 @@
         "enable_animation": true,
         "anim_duration": 700
       }
+    },
+    "lh_featured_product": {
+      "type": "lh-featured-product",
+      "settings": {}
     }
   },
   "order": [
     "lh_hero",
     "lh_marquee_a3kem4",
-    "lh_shop_the_look_cWJym7"
+    "lh_shop_the_look_cWJym7",
+    "lh_featured_product"
   ]
 }

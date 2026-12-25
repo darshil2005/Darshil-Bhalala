@@ -1,0 +1,1439 @@
+{%- comment -%}
+  Loomhaus featured product
+  Product is picked in the customizer. Data model (everything not in the CSV):
+
+    Product fields
+      - Compare-at price ............ variant.compare_at_price  -> "Save X%" (worked out in Liquid)
+    Product metafields
+      - custom.badge ................ Single line text            "Loomhaus #1 Everyday Top"
+      - reviews.rating .............. Rating (standard)           4.6
+      - reviews.rating_count ........ Integer (standard)          1240 -> "1,240+ Reviews"
+      - custom.highlight ............ Metaobject ref  -> highlight   { title, text, link_label, link }
+      - custom.size_ribbons ......... List of metaobject refs -> size_ribbon { size, label }
+      - custom.offers ............... List of metaobject refs -> offer { code, discount_percent, description }
+    Colour swatches
+      - Native option-value swatches (Color option linked to the shopify.color-pattern
+        category metafield). Falls back to the colour name as a CSS colour.
+
+  Behaviour (vanilla JS, no reload)
+    - Variant change updates price, compare-at, Save %, offer prices, colour label,
+      gallery image and button states. All per-variant numbers are pre-computed in Liquid.
+    - Add to cart -> window.LHCart (cart drawer). Buy it now -> /cart/{id}:{qty} (straight to checkout).
+    - Copy icon copies the offer code.
+    - Gallery: transform-based slider (arrows, thumbnails, swipe, dots on mobile).
+{%- endcomment -%}
+
+{%- liquid
+  assign fp = section.settings.product
+  assign color_names = 'color,colour'
+
+  if fp != blank
+    assign images = fp.media | where: 'media_type', 'image'
+    assign current = fp.selected_or_first_available_variant
+
+    assign color_index = -1
+    for option in fp.options_with_values
+      assign opt_name = option.name | downcase
+      if color_names contains opt_name
+        assign color_index = forloop.index0
+      endif
+    endfor
+
+    # Preselect a size (design shows M) in the same colour, if it's in stock
+    assign pre_size = section.settings.preselect_size | strip | downcase
+    if pre_size != blank
+      for v in fp.variants
+        unless v.available
+          continue
+        endunless
+        assign v_opts = v.options | join: '|' | downcase | split: '|'
+        if v_opts contains pre_size
+          if color_index < 0 or v.options[color_index] == current.options[color_index]
+            assign current = v
+            break
+          endif
+        endif
+      endfor
+    endif
+
+    assign badge = fp.metafields.custom.badge.value
+    assign rating = fp.metafields.reviews.rating.value
+    assign rating_count = fp.metafields.reviews.rating_count.value
+    assign highlight = fp.metafields.custom.highlight.value
+    assign ribbons = fp.metafields.custom.size_ribbons.value
+    assign offers = fp.metafields.custom.offers.value
+
+    assign current_save = 0
+    if current.compare_at_price > current.price
+      assign current_save = current.compare_at_price | minus: current.price | times: 100.0 | divided_by: current.compare_at_price | round
+    endif
+
+    # "1240" -> "1,240"
+    if rating_count != blank
+      if rating_count >= 1000
+        assign rc_thousands = rating_count | divided_by: 1000
+        assign rc_rest = rating_count | modulo: 1000 | prepend: '00' | slice: -3, 3
+        assign rating_count_label = rc_thousands | append: ',' | append: rc_rest
+      else
+        assign rating_count_label = rating_count | append: ''
+      endif
+    endif
+  endif
+-%}
+
+{%- capture ico_arrow -%}<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+{%- capture ico_chev -%}<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+{%- capture ico_star -%}<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6L2.5 9.4l6.6-.8L12 2.5z" fill="currentColor"/></svg>{%- endcapture -%}
+{%- capture ico_check -%}<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+{%- capture ico_percent -%}<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 15.5l7-7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/></svg>{%- endcapture -%}
+{%- capture ico_copy -%}<svg class="lh-fp__copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="1.7"/></svg><svg class="lh-fp__copied-icon" width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-fp-bg: {{ section.settings.bg_color }};
+    --lh-fp-text: {{ section.settings.text_color }};
+    --lh-fp-muted: {{ section.settings.muted_color }};
+    --lh-fp-accent: {{ section.settings.accent_color }};
+    --lh-fp-soft: {{ section.settings.soft_color }};
+    --lh-fp-save: {{ section.settings.save_color }};
+    --lh-fp-btn-bg: {{ section.settings.btn_bg }};
+    --lh-fp-btn-text: {{ section.settings.btn_text }};
+
+    --lh-fp-pad-top: {{ section.settings.padding_top_d }}px;
+    --lh-fp-pad-bottom: {{ section.settings.padding_bottom_d }}px;
+    --lh-fp-pad-x: 96px;
+    --lh-fp-title-size: {{ section.settings.title_size_d }}px;
+    --lh-fp-price-size: 28px;
+    --lh-fp-anim-dur: {{ section.settings.anim_duration }}ms;
+
+    background-color: var(--lh-fp-bg);
+    color: var(--lh-fp-text);
+    letter-spacing: 0;
+
+    .lh-fp {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      gap: 64px;
+      align-items: start;
+      max-width: calc(1248px + (var(--lh-fp-pad-x) * 2));
+      margin: 0 auto;
+      padding: var(--lh-fp-pad-top) var(--lh-fp-pad-x) var(--lh-fp-pad-bottom);
+    }
+
+    /* =========== gallery =========== */
+    .lh-fp__viewport {
+      position: relative;
+      overflow: hidden;
+      border-radius: 16px;
+      background: var(--lh-fp-soft);
+      touch-action: pan-y;
+    }
+
+    .lh-fp__track {
+      display: flex;
+      transform: translate3d(calc(var(--index, 0) * -100% + var(--drag, 0px)), 0, 0);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .lh-fp__track.is-dragging { transition: none; }
+
+    .lh-fp__slide {
+      flex: 0 0 100%;
+      aspect-ratio: 1;
+    }
+
+    .lh-fp__slide img,
+    .lh-fp__slide svg {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .lh-fp__arrow {
+      position: absolute;
+      top: 50%;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      margin-top: -18px;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: var(--lh-fp-accent);
+      color: #fff;
+      cursor: pointer;
+      transition: transform 0.2s ease, background-color 0.2s ease;
+    }
+
+    .lh-fp__arrow:hover { transform: scale(1.08); background: var(--lh-fp-text); }
+    .lh-fp__arrow--prev { left: 20px; }
+    .lh-fp__arrow--prev svg { transform: scaleX(-1); }
+    .lh-fp__arrow--next { right: 20px; }
+
+    .lh-fp__thumbs {
+      display: flex;
+      gap: 12px;
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .lh-fp__thumb {
+      display: block;
+      width: 83px;
+      height: 83px;
+      padding: 0;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--lh-fp-soft);
+      cursor: pointer;
+      opacity: 0.85;
+      transition: border-color 0.2s ease, opacity 0.2s ease;
+    }
+
+    .lh-fp__thumb:hover { opacity: 1; }
+
+    .lh-fp__thumb[aria-current="true"] {
+      border-color: var(--lh-fp-text);
+      opacity: 1;
+    }
+
+    .lh-fp__thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .lh-fp__dots {
+      display: none;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 16px;
+    }
+
+    .lh-fp__dot {
+      width: 8px;
+      height: 8px;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--lh-fp-muted) 35%, transparent);
+      cursor: pointer;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    .lh-fp__dot[aria-current="true"] {
+      width: 24px;
+      background: var(--lh-fp-text);
+    }
+
+    /* =========== info =========== */
+    .lh-fp__meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .lh-fp__badge {
+      display: inline-flex;
+      align-items: center;
+      height: 26px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: var(--lh-fp-accent);
+      color: #fff;
+      font-size: 13px;
+      line-height: 1;
+      white-space: nowrap;
+    }
+
+    .lh-fp__rating {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+      font-size: 15px;
+      white-space: nowrap;
+    }
+
+    .lh-fp__rating-value { font-weight: 600; }
+    .lh-fp__rating-count { color: var(--lh-fp-muted); }
+
+    .lh-fp__title {
+      margin: 22px 0 0;
+      font-size: var(--lh-fp-title-size);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: inherit;
+    }
+
+    .lh-fp__price-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 14px;
+      margin-top: 22px;
+    }
+
+    .lh-fp__price {
+      font-size: var(--lh-fp-price-size);
+      font-weight: 500;
+      line-height: 1.1;
+    }
+
+    .lh-fp__compare {
+      font-size: 20px;
+      line-height: 1.1;
+      color: var(--lh-fp-muted);
+      text-decoration: line-through;
+    }
+
+    .lh-fp__save {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 4px;
+      background: var(--lh-fp-save);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .lh-fp__compare[hidden],
+    .lh-fp__save[hidden] { display: none; }
+
+    .lh-fp__tax {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--lh-fp-muted);
+    }
+
+    /* highlight box */
+    .lh-fp__highlight {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 24px;
+      padding: 14px 20px;
+      border: 1px solid color-mix(in srgb, var(--lh-fp-accent) 70%, transparent);
+      border-radius: 8px;
+      background: var(--lh-fp-soft);
+    }
+
+    .lh-fp__highlight-icon {
+      flex: 0 0 30px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--lh-fp-accent);
+      color: #fff;
+    }
+
+    .lh-fp__highlight-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    .lh-fp__highlight-text {
+      margin: 2px 0 0;
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--lh-fp-muted);
+    }
+
+    .lh-fp__highlight-text a { color: inherit; }
+
+    /* options */
+    .lh-fp__form { margin-top: 24px; }
+
+    .lh-fp__field {
+      margin: 0 0 28px;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+
+    .lh-fp__label {
+      display: block;
+      margin: 0 0 12px;
+      padding: 0;
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .lh-fp__input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .lh-fp__swatches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .lh-fp__swatch {
+      position: relative;
+      display: block;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      cursor: pointer;
+    }
+
+    .lh-fp__swatch-dot {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: var(--dot, #ccc);
+      box-shadow: inset 0 0 0 1px rgba(43, 42, 38, 0.15);
+      transition: inset 0.2s ease;
+    }
+
+    .lh-fp__swatch:hover .lh-fp__swatch-dot { inset: 2px; }
+
+    /* selected: dark ring with a gap */
+    .lh-fp__swatch:has(.lh-fp__input:checked) {
+      box-shadow: 0 0 0 2px var(--lh-fp-text);
+    }
+
+    .lh-fp__swatch:has(.lh-fp__input:checked) .lh-fp__swatch-dot { inset: 4px; }
+
+    .lh-fp__swatch:has(.lh-fp__input:focus-visible) {
+      outline: 2px solid var(--lh-fp-accent);
+      outline-offset: 4px;
+    }
+
+    .lh-fp__swatch:has(.lh-fp__input:disabled) {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .lh-fp__pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .lh-fp__pill {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 95px;
+      height: 45px;
+      padding: 0 20px;
+      border-radius: 999px;
+      background: var(--lh-fp-soft);
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .lh-fp__pill:hover { background: color-mix(in srgb, var(--lh-fp-text) 14%, var(--lh-fp-soft)); }
+
+    .lh-fp__pill:has(.lh-fp__input:checked) {
+      background: var(--lh-fp-text);
+      color: var(--lh-fp-bg);
+    }
+
+    .lh-fp__pill:has(.lh-fp__input:focus-visible) {
+      outline: 2px solid var(--lh-fp-text);
+      outline-offset: 3px;
+    }
+
+    .lh-fp__pill:has(.lh-fp__input:disabled) {
+      opacity: 0.45;
+      cursor: not-allowed;
+      text-decoration: line-through;
+    }
+
+    .lh-fp__ribbon {
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 6px;
+      border-radius: 3px;
+      background: var(--lh-fp-accent);
+      color: #fff;
+      font-size: 10px;
+      line-height: 1;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* quantity + buttons */
+    .lh-fp__buy {
+      display: flex;
+      gap: 16px;
+    }
+
+    .lh-fp__qty {
+      flex: 0 0 133px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 49px;
+      padding: 0 9px;
+      border: 1.5px solid var(--lh-fp-text);
+      border-radius: 8px;
+    }
+
+    .lh-fp__qty button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: var(--lh-fp-soft);
+      color: inherit;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .lh-fp__qty button:hover:not(:disabled) { background: color-mix(in srgb, var(--lh-fp-text) 14%, var(--lh-fp-soft)); }
+    .lh-fp__qty button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .lh-fp__qty-value {
+      font-size: 16px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lh-fp__btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      height: 49px;
+      padding: 0 24px;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .lh-fp__btn svg { transition: transform 0.25s ease; }
+
+    .lh-fp__btn--atc {
+      flex: 1 1 auto;
+      border: 0;
+      background: var(--lh-fp-btn-bg);
+      color: var(--lh-fp-btn-text);
+    }
+
+    .lh-fp__btn--atc:hover:not(:disabled) svg { transform: translateX(4px); }
+
+    .lh-fp__btn--now {
+      width: 100%;
+      height: 51px;
+      margin-top: 12px;
+      border: 1.5px solid var(--lh-fp-text);
+      background: transparent;
+      color: var(--lh-fp-text);
+    }
+
+    .lh-fp__btn--now:hover:not(:disabled) {
+      background: var(--lh-fp-text);
+      color: var(--lh-fp-bg);
+    }
+
+    .lh-fp__btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .lh-fp__btn.is-loading { opacity: 0.7; cursor: progress; }
+
+    .lh-fp__btn:focus-visible {
+      outline: 2px solid var(--lh-fp-text);
+      outline-offset: 3px;
+    }
+
+    .lh-fp__error {
+      margin: 10px 0 0;
+      font-size: 13px;
+      color: #B3261E;
+    }
+
+    .lh-fp__error:empty { display: none; }
+
+    /* offer cards */
+    .lh-fp__offers {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 20px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .lh-fp__offer {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-height: 60px;
+      padding: 10px 14px 10px 16px;
+      border: 1px dashed color-mix(in srgb, var(--lh-fp-text) 40%, transparent);
+      border-radius: 8px;
+      background: var(--lh-fp-soft);
+    }
+
+    .lh-fp__offer-icon { flex: 0 0 24px; display: inline-flex; }
+
+    .lh-fp__offer-body {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .lh-fp__offer-title {
+      display: block;
+      font-size: 15px;
+      line-height: 1.2;
+    }
+
+    .lh-fp__offer-text {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      line-height: 1.3;
+      color: var(--lh-fp-muted);
+    }
+
+    .lh-fp__copy {
+      position: relative;
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+    }
+
+    .lh-fp__copy:hover { background: color-mix(in srgb, var(--lh-fp-text) 8%, transparent); }
+    .lh-fp__copied-icon { display: none; }
+    .lh-fp__copy.is-copied .lh-fp__copy-icon { display: none; }
+    .lh-fp__copy.is-copied .lh-fp__copied-icon { display: block; }
+
+    .lh-fp__copy::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: var(--lh-fp-text);
+      color: var(--lh-fp-bg);
+      font-size: 11px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .lh-fp__copy.is-copied::after { opacity: 1; }
+
+    .lh-fp__empty {
+      padding: 40px;
+      border: 1px dashed var(--lh-fp-muted);
+      border-radius: 12px;
+      text-align: center;
+      color: var(--lh-fp-muted);
+    }
+
+    /* entrance */
+    .lh-anim {
+      transition: opacity var(--lh-fp-anim-dur) ease, transform var(--lh-fp-anim-dur) cubic-bezier(0.22, 1, 0.36, 1);
+      transition-delay: calc(var(--i, 0) * 80ms);
+    }
+  }
+
+  #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim:not(.is-in) {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  @media (max-width: 1550px) {
+    #shopify-section-{{ section.id }} { --lh-fp-pad-x: 80px; }
+  }
+
+  @media (max-width: 1350px) {
+    #shopify-section-{{ section.id }} {
+      --lh-fp-pad-x: 56px;
+      .lh-fp { gap: 48px; }
+      .lh-fp__pill { min-width: 80px; }
+    }
+  }
+
+  @media (max-width: 989px) {
+    #shopify-section-{{ section.id }} {
+      --lh-fp-pad-x: 32px;
+      .lh-fp { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+    }
+  }
+
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      --lh-fp-pad-top: {{ section.settings.padding_top_m }}px;
+      --lh-fp-pad-bottom: {{ section.settings.padding_bottom_m }}px;
+      --lh-fp-pad-x: 18px;
+      --lh-fp-title-size: {{ section.settings.title_size_m }}px;
+      --lh-fp-price-size: 24px;
+
+      .lh-fp { gap: 20px; }
+
+      /* mobile gallery: dots instead of arrows + thumbnails */
+      .lh-fp__arrow,
+      .lh-fp__thumbs { display: none; }
+      .lh-fp__dots { display: flex; justify-content: flex-start; }
+
+      .lh-fp__title { margin-top: 18px; }
+      .lh-fp__compare { font-size: 18px; }
+      .lh-fp__tax { display: none; }
+      .lh-fp__highlight { padding: 14px 16px; }
+
+      .lh-fp__pills {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .lh-fp__pill { min-width: 0; padding: 0 8px; }
+
+      .lh-fp__buy { gap: 14px; }
+      .lh-fp__qty { flex-basis: 135px; height: 48px; }
+      .lh-fp__btn--atc { height: 48px; padding: 0 12px; }
+
+      .lh-fp__offers { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-anim,
+    #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim:not(.is-in) {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+    #shopify-section-{{ section.id }} .lh-fp__track { transition: none; }
+  }
+{% endstyle %}
+
+{%- if fp != blank -%}
+  <div class="lh-fp" data-lh-fp>
+    {%- comment -%} ================= Gallery ================= {%- endcomment -%}
+    <div class="lh-fp__gallery lh-anim" style="--i: 0">
+      <div class="lh-fp__viewport" data-lh-fp-viewport aria-roledescription="carousel" aria-label="{{ fp.title | escape }} images">
+        <div class="lh-fp__track" data-lh-fp-track>
+          {%- if images.size > 0 -%}
+            {%- for media in images -%}
+              <div
+                class="lh-fp__slide"
+                data-media-id="{{ media.id }}"
+                role="group"
+                aria-roledescription="slide"
+                aria-label="{{ forloop.index }} of {{ images.size }}"
+              >
+                {{
+                  media.preview_image
+                  | image_url: width: 1300
+                  | image_tag:
+                    widths: '400, 600, 800, 1000, 1300',
+                    sizes: '(min-width: 990px) 620px, 100vw',
+                    loading: 'lazy',
+                    alt: media.alt
+                }}
+              </div>
+            {%- endfor -%}
+          {%- else -%}
+            <div class="lh-fp__slide">{{ 'product-1' | placeholder_svg_tag }}</div>
+          {%- endif -%}
+        </div>
+
+        {%- if images.size > 1 -%}
+          <button type="button" class="lh-fp__arrow lh-fp__arrow--prev" data-lh-fp-prev aria-label="Previous image">{{ ico_chev }}</button>
+          <button type="button" class="lh-fp__arrow lh-fp__arrow--next" data-lh-fp-next aria-label="Next image">{{ ico_chev }}</button>
+        {%- endif -%}
+      </div>
+
+      {%- if images.size > 1 -%}
+        {%- if section.settings.show_thumbs -%}
+          <ul class="lh-fp__thumbs" role="list">
+            {%- for media in images limit: section.settings.thumb_limit -%}
+              <li>
+                <button
+                  type="button"
+                  class="lh-fp__thumb"
+                  data-lh-fp-goto="{{ forloop.index0 }}"
+                  aria-label="Show image {{ forloop.index }}"
+                  {% if forloop.first %}aria-current="true"{% endif %}
+                >
+                  {{ media.preview_image | image_url: width: 180 | image_tag: loading: 'lazy', width: 83, height: 83, alt: '' }}
+                </button>
+              </li>
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+        <div class="lh-fp__dots">
+          {%- for media in images -%}
+            <button
+              type="button"
+              class="lh-fp__dot"
+              data-lh-fp-goto="{{ forloop.index0 }}"
+              aria-label="Show image {{ forloop.index }}"
+              {% if forloop.first %}aria-current="true"{% endif %}
+            ></button>
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+    </div>
+
+    {%- comment -%} ================= Info ================= {%- endcomment -%}
+    <div class="lh-fp__info">
+      {%- if badge != blank or rating != blank -%}
+        <div class="lh-fp__meta lh-anim" style="--i: 1">
+          {%- if badge != blank -%}
+            <span class="lh-fp__badge ff-accent">{{ badge | escape }}</span>
+          {%- endif -%}
+          {%- if rating != blank -%}
+            <span class="lh-fp__rating">
+              {{ ico_star }}
+              <span class="lh-fp__rating-value">{{ rating.rating | round: 1 }}</span>
+              {%- if rating_count_label != blank -%}
+                <span class="lh-fp__rating-count">({{ rating_count_label }}+ Reviews)</span>
+              {%- endif -%}
+              <span class="visually-hidden">out of {{ rating.scale_max }} stars</span>
+            </span>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <h2 class="lh-fp__title ff-heading lh-anim" style="--i: 2">{{ fp.title | escape }}</h2>
+
+      <div class="lh-anim" style="--i: 3">
+        <div class="lh-fp__price-row">
+          <span class="lh-fp__price" data-lh-fp-price>{{ current.price | money }}</span>
+          <s class="lh-fp__compare" data-lh-fp-compare {% unless current_save > 0 %}hidden{% endunless %}>
+            {{- current.compare_at_price | money -}}
+          </s>
+          <span class="lh-fp__save" data-lh-fp-save {% unless current_save > 0 %}hidden{% endunless %}>
+            Save <span data-lh-fp-save-value>{{ current_save }}</span>%
+          </span>
+        </div>
+        {%- if section.settings.tax_note != blank -%}
+          <p class="lh-fp__tax">{{ section.settings.tax_note | escape }}</p>
+        {%- endif -%}
+      </div>
+
+      {%- if highlight != blank -%}
+        <div class="lh-fp__highlight lh-anim" style="--i: 4">
+          <span class="lh-fp__highlight-icon">{{ ico_check }}</span>
+          <div>
+            <p class="lh-fp__highlight-title">{{ highlight.title.value | escape }}</p>
+            {%- if highlight.text.value != blank or highlight.link_label.value != blank -%}
+              <p class="lh-fp__highlight-text">
+                {{ highlight.text.value | escape }}
+                {%- if highlight.link_label.value != blank -%}
+                  {%- if highlight.link.value != blank %}
+                    <a href="{{ highlight.link.value }}">{{ highlight.link_label.value | escape }}</a>
+                  {%- else %}
+                    {{ highlight.link_label.value | escape }}
+                  {%- endif -%}
+                {%- endif -%}
+              </p>
+            {%- endif -%}
+          </div>
+        </div>
+      {%- endif -%}
+
+      <form class="lh-fp__form lh-anim" style="--i: 5" data-lh-fp-form novalidate>
+        {%- unless fp.has_only_default_variant -%}
+          {%- comment -%} Colour first (as in the design) {%- endcomment -%}
+          {%- for option in fp.options_with_values -%}
+            {%- assign opt_name = option.name | downcase -%}
+            {%- assign selected_value = current.options[forloop.index0] -%}
+            {%- if color_names contains opt_name -%}
+              <fieldset class="lh-fp__field">
+                <legend class="lh-fp__label">
+                  {{- option.name | escape }}: <span data-lh-fp-color-label>{{ selected_value | escape }}</span>
+                </legend>
+                <div class="lh-fp__swatches">
+                  {%- for value in option.values -%}
+                    {%- liquid
+                      if value.swatch.color
+                        assign dot = value.swatch.color
+                      else
+                        assign dot = value | split: ' ' | last | downcase
+                      endif
+                    -%}
+                    <label class="lh-fp__swatch" title="{{ value | escape }}">
+                      <input
+                        type="radio"
+                        class="lh-fp__input"
+                        name="lh-fp-{{ section.id }}-{{ option.position }}"
+                        value="{{ value | escape }}"
+                        data-lh-fp-option="{{ option.position }}"
+                        {% if value == selected_value %}checked{% endif %}
+                      >
+                      <span class="lh-fp__swatch-dot" style="--dot: {{ dot }}"></span>
+                      <span class="visually-hidden">{{ value | escape }}</span>
+                    </label>
+                  {%- endfor -%}
+                </div>
+              </fieldset>
+            {%- endif -%}
+          {%- endfor -%}
+
+          {%- comment -%} Other options (size) as pills, with ribbons from the size_ribbons metaobjects {%- endcomment -%}
+          {%- for option in fp.options_with_values -%}
+            {%- assign opt_name = option.name | downcase -%}
+            {%- assign selected_value = current.options[forloop.index0] -%}
+            {%- unless color_names contains opt_name -%}
+              <fieldset class="lh-fp__field">
+                <legend class="lh-fp__label">{{ section.settings.size_label | default: option.name | escape }}</legend>
+                <div class="lh-fp__pills">
+                  {%- for value in option.values -%}
+                    {%- liquid
+                      assign ribbon = blank
+                      assign value_key = value | downcase | strip
+                      for r in ribbons
+                        assign r_size = r.size.value | downcase | strip
+                        if r_size == value_key
+                          assign ribbon = r.label.value
+                          break
+                        endif
+                      endfor
+                    -%}
+                    <label class="lh-fp__pill">
+                      <input
+                        type="radio"
+                        class="lh-fp__input"
+                        name="lh-fp-{{ section.id }}-{{ option.position }}"
+                        value="{{ value | escape }}"
+                        data-lh-fp-option="{{ option.position }}"
+                        {% if value == selected_value %}checked{% endif %}
+                      >
+                      {%- if ribbon != blank -%}
+                        <span class="lh-fp__ribbon ff-accent">{{ ribbon | escape }}</span>
+                      {%- endif -%}
+                      {{ value | escape }}
+                    </label>
+                  {%- endfor -%}
+                </div>
+              </fieldset>
+            {%- endunless -%}
+          {%- endfor -%}
+        {%- endunless -%}
+
+        <div class="lh-fp__buy">
+          <div class="lh-fp__qty" role="group" aria-label="Quantity">
+            <button type="button" data-lh-fp-qty="-1" aria-label="Decrease quantity">&minus;</button>
+            <span class="lh-fp__qty-value" data-lh-fp-qty-value aria-live="polite">01</span>
+            <button type="button" data-lh-fp-qty="1" aria-label="Increase quantity">+</button>
+          </div>
+          <button type="submit" class="lh-fp__btn lh-fp__btn--atc" data-lh-fp-atc {% unless current.available %}disabled{% endunless %}>
+            <span data-lh-fp-atc-label>{% if current.available %}Add to cart{% else %}Sold out{% endif %}</span>{{ ico_arrow }}
+          </button>
+        </div>
+        <button type="button" class="lh-fp__btn lh-fp__btn--now" data-lh-fp-now {% unless current.available %}disabled{% endunless %}>
+          Buy it now
+        </button>
+        <p class="lh-fp__error" role="alert" data-lh-fp-error></p>
+      </form>
+
+      {%- if offers != blank and offers.size > 0 -%}
+        <ul class="lh-fp__offers lh-anim" style="--i: 6" role="list">
+          {%- for offer in offers -%}
+            {%- liquid
+              assign pct = offer.discount_percent.value | default: 0
+              assign keep = 100 | minus: pct
+              assign offer_price = current.price | times: keep | divided_by: 100.0 | round
+              assign offer_text = offer.description.value
+              if offer_text == blank
+                assign offer_text = 'Use code ' | append: offer.code.value | append: ' for ' | append: pct | append: '% off'
+              endif
+            -%}
+            <li class="lh-fp__offer">
+              <span class="lh-fp__offer-icon">{{ ico_percent }}</span>
+              <span class="lh-fp__offer-body">
+                <span class="lh-fp__offer-title ff-accent">Get it for <span data-lh-fp-offer="{{ forloop.index0 }}">{{ offer_price | money }}</span></span>
+                <span class="lh-fp__offer-text">{{ offer_text | escape }}</span>
+              </span>
+              {%- if offer.code.value != blank -%}
+                <button
+                  type="button"
+                  class="lh-fp__copy"
+                  data-lh-fp-copy="{{ offer.code.value | escape }}"
+                  data-tooltip="Copied!"
+                  aria-label="Copy code {{ offer.code.value | escape }}"
+                >
+                  {{- ico_copy -}}
+                </button>
+              {%- endif -%}
+            </li>
+          {%- endfor -%}
+        </ul>
+      {%- endif -%}
+    </div>
+
+    {%- comment -%} Per-variant data, all numbers pre-computed in Liquid {%- endcomment -%}
+    <script type="application/json" data-lh-fp-variants>
+      [
+        {%- for v in fp.variants -%}
+          {%- liquid
+            assign v_save = 0
+            if v.compare_at_price > v.price
+              assign v_save = v.compare_at_price | minus: v.price | times: 100.0 | divided_by: v.compare_at_price | round
+            endif
+          -%}
+          {
+            "id": {{ v.id }},
+            "options": {{ v.options | json }},
+            "available": {{ v.available | json }},
+            "price": {{ v.price | money | json }},
+            "compare": {% if v_save > 0 %}{{ v.compare_at_price | money | json }}{% else %}null{% endif %},
+            "save": {{ v_save }},
+            "media": {{ v.featured_media.id | default: 0 }},
+            "offers": [
+              {%- for offer in offers -%}
+                {%- assign keep = 100 | minus: offer.discount_percent.value -%}
+                {{ v.price | times: keep | divided_by: 100.0 | round | money | json }}{% unless forloop.last %},{% endunless %}
+              {%- endfor -%}
+            ]
+          }{% unless forloop.last %},{% endunless %}
+        {%- endfor -%}
+      ]
+    </script>
+  </div>
+{%- else -%}
+  <div class="lh-fp">
+    <div class="lh-fp__empty">Pick a product for this section in the theme customizer.</div>
+  </div>
+{%- endif -%}
+
+<script>
+  (function () {
+    var sectionId = {{ section.id | json }};
+    var animate = {{ section.settings.enable_animation | json }};
+    var ROOT_URL = (window.Shopify && Shopify.routes && Shopify.routes.root) || '/';
+
+    function init() {
+      var section = document.getElementById('shopify-section-' + sectionId);
+      if (!section) return;
+      var root = section.querySelector('[data-lh-fp]');
+      if (!root) return;
+
+      initGallery(root);
+      initForm(root);
+      initCopy(root);
+      initAnimation(section);
+    }
+
+    /* ================= gallery (transform slider) ================= */
+    function initGallery(root) {
+      var viewport = root.querySelector('[data-lh-fp-viewport]');
+      var track = root.querySelector('[data-lh-fp-track]');
+      if (!viewport || !track) return;
+      var slides = track.children;
+      var count = slides.length;
+      var index = 0;
+
+      function goTo(i) {
+        index = (i + count) % count; // wrap around
+        track.style.setProperty('--index', index);
+        Array.prototype.forEach.call(slides, function (s, n) { s.setAttribute('aria-hidden', n === index ? 'false' : 'true'); });
+        root.querySelectorAll('[data-lh-fp-goto]').forEach(function (b) {
+          b.setAttribute('aria-current', parseInt(b.getAttribute('data-lh-fp-goto'), 10) === index ? 'true' : 'false');
+        });
+        // lazy images: load the target slide right away
+        var img = slides[index] && slides[index].querySelector('img');
+        if (img) img.loading = 'eager';
+      }
+
+      root.__lhGoToMedia = function (mediaId) {
+        if (!mediaId) return;
+        for (var i = 0; i < count; i++) {
+          if (slides[i].getAttribute('data-media-id') === String(mediaId)) { goTo(i); return; }
+        }
+      };
+
+      var prev = root.querySelector('[data-lh-fp-prev]');
+      var next = root.querySelector('[data-lh-fp-next]');
+      if (prev) prev.addEventListener('click', function () { goTo(index - 1); });
+      if (next) next.addEventListener('click', function () { goTo(index + 1); });
+
+      root.querySelectorAll('[data-lh-fp-goto]').forEach(function (b) {
+        b.addEventListener('click', function () { goTo(parseInt(b.getAttribute('data-lh-fp-goto'), 10)); });
+      });
+
+      viewport.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowLeft') goTo(index - 1);
+        if (e.key === 'ArrowRight') goTo(index + 1);
+      });
+
+      // swipe / drag
+      if (count < 2) return;
+      var startX = 0;
+      var startY = 0;
+      var dragging = false;
+      var dx = 0;
+
+      viewport.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('button')) return;
+        dragging = true;
+        dx = 0;
+        startX = e.clientX;
+        startY = e.clientY;
+        track.classList.add('is-dragging');
+      });
+
+      viewport.addEventListener('pointermove', function (e) {
+        if (!dragging) return;
+        dx = e.clientX - startX;
+        // vertical scroll wins if the gesture is mostly vertical
+        if (Math.abs(e.clientY - startY) > Math.abs(dx) && Math.abs(dx) < 10) return;
+        track.style.setProperty('--drag', dx + 'px');
+      });
+
+      function endDrag() {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove('is-dragging');
+        track.style.setProperty('--drag', '0px');
+        var threshold = viewport.clientWidth * 0.15;
+        if (dx < -threshold) goTo(index + 1);
+        else if (dx > threshold) goTo(index - 1);
+      }
+
+      viewport.addEventListener('pointerup', endDrag);
+      viewport.addEventListener('pointercancel', endDrag);
+      viewport.addEventListener('pointerleave', endDrag);
+
+      goTo(0);
+    }
+
+    /* ================= variant picker + buy ================= */
+    function initForm(root) {
+      var form = root.querySelector('[data-lh-fp-form]');
+      if (!form) return;
+      var variants = [];
+      try { variants = JSON.parse(root.querySelector('[data-lh-fp-variants]').textContent); } catch (e) {}
+
+      var inputs = Array.prototype.slice.call(form.querySelectorAll('[data-lh-fp-option]'));
+      var priceEl = root.querySelector('[data-lh-fp-price]');
+      var compareEl = root.querySelector('[data-lh-fp-compare]');
+      var saveEl = root.querySelector('[data-lh-fp-save]');
+      var saveValueEl = root.querySelector('[data-lh-fp-save-value]');
+      var colorLabel = root.querySelector('[data-lh-fp-color-label]');
+      var atc = form.querySelector('[data-lh-fp-atc]');
+      var atcLabel = form.querySelector('[data-lh-fp-atc-label]');
+      var buyNow = form.querySelector('[data-lh-fp-now]');
+      var errorEl = form.querySelector('[data-lh-fp-error]');
+      var qtyValue = form.querySelector('[data-lh-fp-qty-value]');
+      var qtyMinus = form.querySelector('[data-lh-fp-qty="-1"]');
+      var qty = 1;
+      var optionCount = variants.length ? variants[0].options.length : 0;
+
+      function selection() {
+        var sel = [];
+        for (var i = 0; i < optionCount; i++) sel.push(null);
+        inputs.forEach(function (el) {
+          if (el.checked) sel[parseInt(el.getAttribute('data-lh-fp-option'), 10) - 1] = el.value;
+        });
+        return sel;
+      }
+
+      function currentVariant() {
+        if (!optionCount) return variants[0];
+        var sel = selection();
+        return variants.filter(function (v) {
+          return v.options.every(function (val, i) { return sel[i] === val; });
+        })[0] || null;
+      }
+
+      function isSwatch(el) { return !!el.closest('.lh-fp__swatches'); }
+
+      // Disabled states:
+      //  - a colour is disabled only when it is sold out in every size
+      //  - a size is disabled when it is sold out in the selected colour
+      // If the checked size becomes disabled (after a colour change), move to the
+      // first size that is in stock so the shopper never lands on a dead variant.
+      function posOf(el) { return parseInt(el.getAttribute('data-lh-fp-option'), 10) - 1; }
+
+      function refreshDisabled() {
+        // selected colour value(s) by option position
+        var colorSel = {};
+        inputs.forEach(function (x) { if (x.checked && isSwatch(x)) colorSel[posOf(x)] = x.value; });
+
+        inputs.forEach(function (el) {
+          var pos = posOf(el);
+          el.disabled = !variants.some(function (v) {
+            if (!v.available || v.options[pos] !== el.value) return false;
+            if (isSwatch(el)) return true;
+            return v.options.every(function (val, i) { return !(i in colorSel) || colorSel[i] === val; });
+          });
+        });
+
+        inputs.forEach(function (el) {
+          if (!el.checked || !el.disabled || isSwatch(el)) return;
+          var group = inputs.filter(function (x) { return x.name === el.name && !x.disabled; });
+          if (group[0]) group[0].checked = true;
+        });
+      }
+
+      function update(moveGallery) {
+        refreshDisabled();
+        var variant = currentVariant();
+
+        var checkedColor = inputs.filter(function (el) { return el.checked && el.closest('.lh-fp__swatches'); })[0];
+        if (colorLabel && checkedColor) colorLabel.textContent = checkedColor.value;
+
+        if (!variant) {
+          atc.disabled = true;
+          buyNow.disabled = true;
+          atcLabel.textContent = 'Unavailable';
+          return;
+        }
+
+        priceEl.textContent = variant.price;
+        if (variant.compare) {
+          compareEl.textContent = variant.compare;
+          saveValueEl.textContent = variant.save;
+          compareEl.hidden = false;
+          saveEl.hidden = false;
+        } else {
+          compareEl.hidden = true;
+          saveEl.hidden = true;
+        }
+
+        // "Get it for" prices follow the selected variant
+        (variant.offers || []).forEach(function (price, i) {
+          var el = root.querySelector('[data-lh-fp-offer="' + i + '"]');
+          if (el) el.textContent = price;
+        });
+
+        atc.disabled = !variant.available;
+        buyNow.disabled = !variant.available;
+        atcLabel.textContent = variant.available ? 'Add to cart' : 'Sold out';
+
+        if (moveGallery && variant.media && root.__lhGoToMedia) root.__lhGoToMedia(variant.media);
+      }
+
+      function setQty(n) {
+        qty = Math.max(1, Math.min(99, n));
+        qtyValue.textContent = (qty < 10 ? '0' : '') + qty;
+        qtyMinus.disabled = qty <= 1;
+      }
+
+      inputs.forEach(function (el) {
+        el.addEventListener('change', function () {
+          errorEl.textContent = '';
+          update(true);
+        });
+      });
+
+      form.querySelectorAll('[data-lh-fp-qty]').forEach(function (b) {
+        b.addEventListener('click', function () { setQty(qty + parseInt(b.getAttribute('data-lh-fp-qty'), 10)); });
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var variant = currentVariant();
+        if (!variant || !variant.available) return;
+
+        if (!window.LHCart) {
+          window.location.href = ROOT_URL + 'cart/add?id=' + variant.id + '&quantity=' + qty;
+          return;
+        }
+
+        atc.classList.add('is-loading');
+        atc.disabled = true;
+        window.LHCart.add(variant.id, qty, { returnFocus: atc })
+          .then(function () { errorEl.textContent = ''; })
+          .catch(function (err) { errorEl.textContent = err.message; })
+          .finally(function () {
+            atc.classList.remove('is-loading');
+            atc.disabled = !variant.available;
+          });
+      });
+
+      // Buy it now: cart permalink sends the shopper straight to checkout with this variant only
+      buyNow.addEventListener('click', function () {
+        var variant = currentVariant();
+        if (!variant || !variant.available) return;
+        buyNow.classList.add('is-loading');
+        window.location.href = ROOT_URL + 'cart/' + variant.id + ':' + qty;
+      });
+
+      setQty(1);
+      update(true);
+    }
+
+    /* ================= copy offer code ================= */
+    function initCopy(root) {
+      root.querySelectorAll('[data-lh-fp-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var code = btn.getAttribute('data-lh-fp-copy');
+          var done = function () {
+            btn.classList.add('is-copied');
+            btn.setAttribute('aria-label', 'Copied ' + code);
+            clearTimeout(btn.__lhTimer);
+            btn.__lhTimer = setTimeout(function () {
+              btn.classList.remove('is-copied');
+              btn.setAttribute('aria-label', 'Copy code ' + code);
+            }, 1600);
+          };
+          if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(code).then(done);
+          } else {
+            // fallback for older browsers / non-https preview
+            var ta = document.createElement('textarea');
+            ta.value = code;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); done(); } catch (e) {}
+            document.body.removeChild(ta);
+          }
+        });
+      });
+    }
+
+    /* ================= entrance ================= */
+    function initAnimation(section) {
+      if (!animate) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!('IntersectionObserver' in window)) return;
+      section.setAttribute('data-animate-ready', '');
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-in');
+          io.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px 0px -30% 0px', threshold: 0 });
+      requestAnimationFrame(function () {
+        section.querySelectorAll('.lh-anim').forEach(function (el) { io.observe(el); });
+      });
+    }
+
+    if (document.readyState !== 'loading') init();
+    else document.addEventListener('DOMContentLoaded', init);
+
+    document.addEventListener('shopify:section:load', function (e) {
+      if (e.detail && e.detail.sectionId === sectionId) init();
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus featured product",
+  "tag": "section",
+  "class": "lh-fp-section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Product"
+    },
+    { "type": "product", "id": "product", "label": "Product" },
+    {
+      "type": "text",
+      "id": "preselect_size",
+      "label": "Preselected size",
+      "info": "Selected on load if in stock. Leave blank for the first available variant.",
+      "default": "M"
+    },
+    {
+      "type": "paragraph",
+      "content": "Badge, rating, highlight, size ribbons and offers come from this product's metafields (custom.badge, reviews.rating, reviews.rating_count, custom.highlight, custom.size_ribbons, custom.offers)."
+    },
+    {
+      "type": "header",
+      "content": "Text"
+    },
+    { "type": "text", "id": "tax_note", "label": "Note under price", "info": "Hidden on mobile.", "default": "MRP inclusive of all taxes" },
+    { "type": "text", "id": "size_label", "label": "Size label", "default": "Select size" },
+    {
+      "type": "header",
+      "content": "Gallery"
+    },
+    { "type": "checkbox", "id": "show_thumbs", "label": "Show thumbnails (desktop)", "default": true },
+    { "type": "range", "id": "thumb_limit", "label": "Thumbnails shown", "min": 2, "max": 8, "step": 1, "default": 5 },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#F5F2ED" },
+    { "type": "color", "id": "text_color", "label": "Text", "default": "#2B2A26" },
+    { "type": "color", "id": "muted_color", "label": "Muted text", "default": "#6E6B64" },
+    { "type": "color", "id": "accent_color", "label": "Accent (badge, arrows, ribbons)", "default": "#7B7D68" },
+    { "type": "color", "id": "soft_color", "label": "Soft fill (pills, highlight, offers)", "default": "#E5E1D8" },
+    { "type": "color", "id": "save_color", "label": "Save badge", "default": "#8B3A2E" },
+    { "type": "color", "id": "btn_bg", "label": "Add to cart background", "default": "#2B2A26" },
+    { "type": "color", "id": "btn_text", "label": "Add to cart text", "default": "#F5F2ED" },
+    {
+      "type": "header",
+      "content": "Text size"
+    },
+    { "type": "range", "id": "title_size_d", "label": "Title (desktop)", "min": 24, "max": 72, "step": 1, "unit": "px", "default": 44 },
+    { "type": "range", "id": "title_size_m", "label": "Title (mobile)", "min": 20, "max": 48, "step": 1, "unit": "px", "default": 30 },
+    {
+      "type": "header",
+      "content": "Padding"
+    },
+    { "type": "range", "id": "padding_top_d", "label": "Padding top (desktop)", "min": 0, "max": 200, "step": 4, "unit": "px", "default": 96 },
+    { "type": "range", "id": "padding_bottom_d", "label": "Padding bottom (desktop)", "min": 0, "max": 200, "step": 4, "unit": "px", "default": 96 },
+    { "type": "range", "id": "padding_top_m", "label": "Padding top (mobile)", "min": 0, "max": 120, "step": 2, "unit": "px", "default": 38 },
+    { "type": "range", "id": "padding_bottom_m", "label": "Padding bottom (mobile)", "min": 0, "max": 120, "step": 2, "unit": "px", "default": 40 },
+    {
+      "type": "header",
+      "content": "Animation"
+    },
+    { "type": "checkbox", "id": "enable_animation", "label": "Animate on scroll", "default": true },
+    { "type": "range", "id": "anim_duration", "label": "Animation duration", "min": 200, "max": 1500, "step": 50, "unit": "ms", "default": 700 }
+  ],
+  "presets": [
+    {
+      "name": "Loomhaus featured product"
+    }
+  ]
+}
+{% endschema %}
