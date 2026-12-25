@@ -17,13 +17,15 @@
         "menu_shop": {
           "type": "menu",
           "settings": {
-            "heading": "Shop"
+            "heading": "Shop",
+            "menu": "footer-shop"
           }
         },
         "menu_help": {
           "type": "menu",
           "settings": {
-            "heading": "Help"
+            "heading": "Help",
+            "menu": "footer-help"
           }
         }
       },
@@ -31,7 +33,25 @@
         "menu_shop",
         "menu_help"
       ],
-      "settings": {}
+      "settings": {
+        "logo_text": "Loomhaus",
+        "logo_width": 150,
+        "tagline": "Clothes made to be worn for years, not seasons.",
+        "menus_width_d": 550,
+        "menu_col_m": 144,
+        "bg_color": "#292A26",
+        "logo_color": "#E4DED3",
+        "heading_color": "#E4DED3",
+        "text_color": "#FFFFFF",
+        "logo_size_d": 30,
+        "logo_size_m": 26,
+        "padding_top_d": 56,
+        "padding_bottom_d": 56,
+        "padding_top_m": 40,
+        "padding_bottom_m": 40,
+        "enable_animation": true,
+        "anim_duration": 600
+      }
     }
   },
   "order": [
