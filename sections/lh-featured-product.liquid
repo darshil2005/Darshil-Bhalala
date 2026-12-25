@@ -847,7 +847,7 @@
 
       <div class="lh-anim" style="--i: 3">
         <div class="lh-fp__price-row">
-          <span class="lh-fp__price" data-lh-fp-price>{{ current.price | money }}</span>
+          <span class="lh-fp__price" data-lh-fp-price>{{ current.price | money | replace: 'Rs ', '₹' }}</span>
           <s class="lh-fp__compare" data-lh-fp-compare {% unless current_save > 0 %}hidden{% endunless %}>
             {{- current.compare_at_price | money -}}
           </s>
