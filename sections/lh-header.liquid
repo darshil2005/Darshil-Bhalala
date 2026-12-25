@@ -1,0 +1,645 @@
+{%- comment -%}
+  Loomhaus header
+  - Logo (text or image), centre tagline, CTA button, cart icon with live count.
+  - Cart contract (shared with the Loomhaus cart drawer section):
+      * listens for  `lh:cart:updated`  (detail: { item_count }) -> updates the badge
+      * dispatches   `lh:cart:open`     on cart icon click      -> drawer opens
+    If no drawer is on the page, the icon falls back to a normal link to /cart.
+{%- endcomment -%}
+
+{%- liquid
+  assign cart_count = cart.item_count
+-%}
+
+{%- capture ico_arrow -%}<svg class="lh-header__btn-arrow" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 12h17M14 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>{%- endcapture -%}
+{%- capture ico_bag -%}<svg class="lh-header__bag" width="22" height="24" viewBox="0 0 22 24" fill="none" aria-hidden="true"><path d="M7 8V5.5a4 4 0 0 1 8 0V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3.2 8h15.6l1.2 14.1a.8.8 0 0 1-.8.9H2.8a.8.8 0 0 1-.8-.9L3.2 8Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>{%- endcapture -%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-h-bg: {{ section.settings.bg_color }};
+    --lh-h-text: {{ section.settings.text_color }};
+    --lh-h-border: {{ section.settings.border_color }};
+    --lh-h-btn-bg: {{ section.settings.btn_bg }};
+    --lh-h-btn-bg-hover: {{ section.settings.btn_bg_hover }};
+    --lh-h-btn-text: {{ section.settings.btn_text }};
+    --lh-h-badge-bg: {{ section.settings.badge_bg }};
+    --lh-h-badge-text: {{ section.settings.badge_text }};
+
+    --lh-h-pad-y: {{ section.settings.padding_y_d }}px;
+    --lh-h-pad-x: {{ section.settings.padding_x_d }}px;
+    --lh-h-logo-size: {{ section.settings.logo_size_d }}px;
+    --lh-h-logo-w: {{ section.settings.logo_width_d }}px;
+    --lh-h-tagline-size: {{ section.settings.tagline_size_d }}px;
+    --lh-h-anim-dur: {{ section.settings.anim_duration }}ms;
+
+    {%- if section.settings.sticky_enable %}
+      /* the section wrapper is a direct child of <body>, so sticky works without extra markup */
+      position: sticky;
+      top: 0;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+    {%- else %}
+      position: relative;
+    {%- endif %}
+    z-index: 40;
+    background-color: var(--lh-h-bg);
+    color: var(--lh-h-text);
+    {%- if section.settings.show_border %}
+      border-bottom: 1px solid var(--lh-h-border);
+    {%- endif %}
+
+    .lh-header {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 24px;
+      max-width: calc(1248px + (var(--lh-h-pad-x) * 2));
+      margin: 0 auto;
+      padding: var(--lh-h-pad-y) var(--lh-h-pad-x);
+    }
+
+    /* ---- logo ---- */
+    .lh-header__logo {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+      margin: 0;
+      color: inherit;
+      text-decoration: none;
+      font-size: var(--lh-h-logo-size);
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+
+    .lh-header__logo img {
+      display: block;
+      width: var(--lh-h-logo-w);
+      height: auto;
+    }
+
+    /* ---- tagline ---- */
+    .lh-header__tagline {
+      margin: 0;
+      font-size: var(--lh-h-tagline-size);
+      line-height: 1.4;
+      letter-spacing: 0;
+      text-align: center;
+      color: inherit;
+    }
+
+    /* ---- actions ---- */
+    .lh-header__actions {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+
+    .lh-header__btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      height: 45px;
+      padding: 0 28px;
+      border-radius: 999px;
+      background: var(--lh-h-btn-bg);
+      color: var(--lh-h-btn-text);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      text-transform: uppercase;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.25s ease;
+    }
+
+    .lh-header__btn-arrow {
+      flex: 0 0 auto;
+      transition: transform 0.25s ease;
+    }
+
+    .lh-header__btn:hover {
+      background: var(--lh-h-btn-bg-hover);
+    }
+
+    .lh-header__btn:hover .lh-header__btn-arrow {
+      transform: translateX(4px);
+    }
+
+    .lh-header__cart {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .lh-header__badge {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--lh-h-badge-bg);
+      color: var(--lh-h-badge-text);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      transition: transform 0.25s ease;
+    }
+
+    .lh-header__badge[hidden] {
+      display: none;
+    }
+
+    .lh-header__badge.is-bumped {
+      transform: scale(1.25);
+    }
+
+    .lh-header__btn:focus-visible,
+    .lh-header__cart:focus-visible,
+    .lh-header__logo:focus-visible {
+      outline: 2px solid var(--lh-h-text);
+      outline-offset: 3px;
+    }
+
+    /* ---- entrance (hidden state only exists once JS marks the section ready) ---- */
+    .lh-anim {
+      transition: opacity var(--lh-h-anim-dur) ease, transform var(--lh-h-anim-dur) ease;
+      transition-delay: calc(var(--i, 0) * 80ms);
+    }
+  }
+
+  /* sticky: hidden while scrolling down, back on scroll up */
+  #shopify-section-{{ section.id }}.is-hidden {
+    transform: translateY(-100%);
+  }
+
+  #shopify-section-{{ section.id }}.is-stuck {
+    box-shadow: 0 6px 20px -12px rgba(43, 42, 38, 0.35);
+  }
+
+  #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim.is-in {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* ---------- Laptop ---------- */
+  @media (max-width: 1350px) {
+    #shopify-section-{{ section.id }} {
+      .lh-header__actions { gap: 24px; }
+    }
+  }
+
+  /* ---------- Tablet: tagline gets too tight next to the button ---------- */
+  @media (max-width: 989px) {
+    #shopify-section-{{ section.id }} {
+      .lh-header { grid-template-columns: auto 1fr; }
+      .lh-header__tagline { display: none; }
+    }
+  }
+
+  /* ---------- Mobile ---------- */
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      --lh-h-pad-y: {{ section.settings.padding_y_m }}px;
+      --lh-h-pad-x: {{ section.settings.padding_x_m }}px;
+      --lh-h-logo-size: {{ section.settings.logo_size_m }}px;
+      --lh-h-logo-w: {{ section.settings.logo_width_m }}px;
+
+      .lh-header__btn { display: none; }
+      .lh-header__badge {
+        top: -7px;
+        right: -8px;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-anim,
+    #shopify-section-{{ section.id }}[data-animate-ready] .lh-anim {
+      opacity: 1;
+      transform: none;
+      transition: none;
+    }
+    #shopify-section-{{ section.id }},
+    #shopify-section-{{ section.id }} .lh-header__btn-arrow,
+    #shopify-section-{{ section.id }} .lh-header__badge {
+      transition: none;
+    }
+  }
+{% endstyle %}
+
+<header class="lh-header" role="banner">
+  <a href="{{ routes.root_url }}" class="lh-header__logo ff-heading lh-anim" style="--i: 0">
+    {%- if section.settings.logo_image != blank -%}
+      <img
+        src="{{ section.settings.logo_image | image_url: width: 400 }}"
+        alt="{{ section.settings.logo_image.alt | default: shop.name | escape }}"
+        width="{{ section.settings.logo_image.width }}"
+        height="{{ section.settings.logo_image.height }}"
+      >
+    {%- else -%}
+      {{ section.settings.logo_text | default: shop.name | escape }}
+    {%- endif -%}
+  </a>
+
+  {%- if section.settings.tagline != blank -%}
+    <p class="lh-header__tagline lh-anim" style="--i: 1">{{ section.settings.tagline | escape }}</p>
+  {%- else -%}
+    <span aria-hidden="true"></span>
+  {%- endif -%}
+
+  <div class="lh-header__actions">
+    {%- if section.settings.btn_label != blank -%}
+      <a
+        href="{{ section.settings.btn_link | default: routes.all_products_collection_url }}"
+        class="lh-header__btn lh-anim"
+        style="--i: 2"
+      >
+        <span>{{ section.settings.btn_label | escape }}</span>
+        {{ ico_arrow }}
+      </a>
+    {%- endif -%}
+
+    <a
+      href="{{ routes.cart_url }}"
+      class="lh-header__cart lh-anim"
+      style="--i: 3"
+      data-lh-cart-toggle
+      aria-label="Cart, {{ cart_count }} {% if cart_count == 1 %}item{% else %}items{% endif %}"
+      aria-haspopup="dialog"
+    >
+      {{ ico_bag }}
+      <span class="lh-header__badge" data-lh-cart-count {% if cart_count == 0 %}hidden{% endif %}>
+        {{- cart_count -}}
+      </span>
+    </a>
+  </div>
+</header>
+
+<script>
+  (function () {
+    var sectionId = {{ section.id | json }};
+    var animate = {{ section.settings.enable_animation | json }};
+    var stickyOn = {{ section.settings.sticky_enable | json }};
+    var hideOnScroll = {{ section.settings.hide_on_scroll | json }};
+
+    /* ---------- entrance animation (header is at the top, so it runs on load) ---------- */
+    function initAnimation() {
+      var root = document.getElementById('shopify-section-' + sectionId);
+      if (!root || !animate) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+      root.setAttribute('data-animate-ready', '');
+      var items = root.querySelectorAll('.lh-anim');
+
+      if (!('IntersectionObserver' in window)) {
+        items.forEach(function (el) { el.classList.add('is-in'); });
+        return;
+      }
+
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-in');
+          io.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px 0px -30% 0px', threshold: 0 });
+
+      // next frame so the hidden state paints before transitioning in
+      requestAnimationFrame(function () {
+        items.forEach(function (el) { io.observe(el); });
+      });
+    }
+
+    /* ---------- cart count + drawer toggle ----------
+       Bound once on document (delegated) so re-rendering the section in the
+       theme editor never stacks duplicate listeners. Elements are queried fresh. */
+    function setCount(count) {
+      document.querySelectorAll('[data-lh-cart-count]').forEach(function (badge) {
+        badge.textContent = count;
+        badge.hidden = count < 1;
+        badge.classList.add('is-bumped');
+        setTimeout(function () { badge.classList.remove('is-bumped'); }, 250);
+      });
+      document.querySelectorAll('[data-lh-cart-toggle]').forEach(function (btn) {
+        btn.setAttribute('aria-label', 'Cart, ' + count + (count === 1 ? ' item' : ' items'));
+      });
+    }
+
+    function refreshCount() {
+      fetch(window.Shopify && Shopify.routes ? Shopify.routes.root + 'cart.js' : '/cart.js', {
+        headers: { Accept: 'application/json' }
+      })
+        .then(function (r) { return r.json(); })
+        .then(function (cart) { setCount(cart.item_count); })
+        .catch(function () {});
+    }
+
+    if (!window.__lhHeaderBound) {
+      window.__lhHeaderBound = true;
+
+      document.addEventListener('lh:cart:updated', function (e) {
+        if (e.detail && typeof e.detail.item_count === 'number') setCount(e.detail.item_count);
+      });
+
+      document.addEventListener('click', function (e) {
+        var toggle = e.target.closest('[data-lh-cart-toggle]');
+        if (!toggle) return;
+        // Only hijack the link when the Loomhaus cart drawer is on the page.
+        if (!document.querySelector('[data-lh-cart-drawer]')) return;
+        e.preventDefault();
+        document.dispatchEvent(new CustomEvent('lh:cart:open'));
+      });
+
+      // Back/forward cache can restore a stale count.
+      window.addEventListener('pageshow', function (e) {
+        if (e.persisted) refreshCount();
+      });
+    }
+
+    /* ---------- sticky header ----------
+       Sticky header ON                -> pinned at the top
+       + Hide on scroll down ON        -> translateY(-100%) while scrolling down,
+                                          slides back as soon as the shopper scrolls up */
+    function initSticky() {
+      var root = document.getElementById('shopify-section-' + sectionId);
+      // remove a handler left over from a previous render in the theme editor
+      if (window.__lhHeaderScroll) window.removeEventListener('scroll', window.__lhHeaderScroll);
+      window.__lhHeaderScroll = null;
+      if (!root || !stickyOn) return;
+
+      var lastY = window.scrollY;
+      var ticking = false;
+
+      function onFrame() {
+        ticking = false;
+        var y = Math.max(window.scrollY, 0);
+        // Where the header starts = bottom of whatever sits above it (announcement bar).
+        // Can't use root.offsetTop: for a sticky element it reports the stuck position.
+        var prev = root.previousElementSibling;
+        var start = prev ? prev.offsetTop + prev.offsetHeight : 0;
+        var stuck = y > start;
+        root.classList.toggle('is-stuck', stuck);
+
+        if (hideOnScroll) {
+          var delta = y - lastY;
+          if (Math.abs(delta) > 4) {
+            // hide only once scrolled past the header's own height
+            root.classList.toggle('is-hidden', delta > 0 && y > start + root.offsetHeight);
+            lastY = y;
+          }
+          if (!stuck) root.classList.remove('is-hidden');
+        }
+      }
+
+      window.__lhHeaderScroll = function () {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(onFrame);
+      };
+      window.addEventListener('scroll', window.__lhHeaderScroll, { passive: true });
+      onFrame();
+    }
+
+    function initAll() {
+      initAnimation();
+      initSticky();
+    }
+
+    if (document.readyState !== 'loading') {
+      initAll();
+    } else {
+      document.addEventListener('DOMContentLoaded', initAll);
+    }
+
+    document.addEventListener('shopify:section:load', function (e) {
+      if (e.detail && e.detail.sectionId === sectionId) initAll();
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus header",
+  "tag": "div",
+  "class": "lh-header-section",
+  "enabled_on": {
+    "groups": ["header"]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "Logo"
+    },
+    {
+      "type": "text",
+      "id": "logo_text",
+      "label": "Logo text",
+      "info": "Used when no logo image is selected.",
+      "default": "Loomhaus"
+    },
+    {
+      "type": "image_picker",
+      "id": "logo_image",
+      "label": "Logo image (optional)"
+    },
+    {
+      "type": "range",
+      "id": "logo_width_d",
+      "label": "Logo image width (desktop)",
+      "min": 60,
+      "max": 300,
+      "step": 5,
+      "unit": "px",
+      "default": 150
+    },
+    {
+      "type": "range",
+      "id": "logo_width_m",
+      "label": "Logo image width (mobile)",
+      "min": 50,
+      "max": 200,
+      "step": 2,
+      "unit": "px",
+      "default": 120
+    },
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "text",
+      "id": "tagline",
+      "label": "Header text",
+      "info": "Hidden on tablet and mobile.",
+      "default": "Clothes made to be worn for years, not seasons."
+    },
+    {
+      "type": "text",
+      "id": "btn_label",
+      "label": "Button label",
+      "info": "Hidden on mobile. Leave blank to hide.",
+      "default": "Shop the drop"
+    },
+    {
+      "type": "url",
+      "id": "btn_link",
+      "label": "Button link"
+    },
+    {
+      "type": "header",
+      "content": "Text size"
+    },
+    {
+      "type": "range",
+      "id": "logo_size_d",
+      "label": "Logo text size (desktop)",
+      "min": 18,
+      "max": 48,
+      "step": 1,
+      "unit": "px",
+      "default": 30
+    },
+    {
+      "type": "range",
+      "id": "logo_size_m",
+      "label": "Logo text size (mobile)",
+      "min": 16,
+      "max": 36,
+      "step": 1,
+      "unit": "px",
+      "default": 24
+    },
+    {
+      "type": "range",
+      "id": "tagline_size_d",
+      "label": "Header text size",
+      "min": 12,
+      "max": 20,
+      "step": 1,
+      "unit": "px",
+      "default": 15
+    },
+    {
+      "type": "header",
+      "content": "Sticky header"
+    },
+    {
+      "type": "checkbox",
+      "id": "sticky_enable",
+      "label": "Sticky header",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "hide_on_scroll",
+      "label": "Hide on scroll down, show on scroll up",
+      "info": "Works when Sticky header is on.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#F5F2ED" },
+    { "type": "color", "id": "text_color", "label": "Text", "default": "#2B2A26" },
+    { "type": "checkbox", "id": "show_border", "label": "Show bottom border", "default": true },
+    { "type": "color", "id": "border_color", "label": "Border", "default": "#DEDAD3" },
+    { "type": "color", "id": "btn_bg", "label": "Button background", "default": "#E3DED4" },
+    { "type": "color", "id": "btn_bg_hover", "label": "Button background (hover)", "default": "#D8D2C5" },
+    { "type": "color", "id": "btn_text", "label": "Button text", "default": "#2B2A26" },
+    { "type": "color", "id": "badge_bg", "label": "Cart badge background", "default": "#7B7D68" },
+    { "type": "color", "id": "badge_text", "label": "Cart badge text", "default": "#FFFFFF" },
+    {
+      "type": "header",
+      "content": "Padding"
+    },
+    {
+      "type": "range",
+      "id": "padding_y_d",
+      "label": "Top/bottom padding (desktop)",
+      "min": 0,
+      "max": 60,
+      "step": 1,
+      "unit": "px",
+      "default": 21
+    },
+    {
+      "type": "range",
+      "id": "padding_x_d",
+      "label": "Side padding (desktop)",
+      "min": 0,
+      "max": 160,
+      "step": 2,
+      "unit": "px",
+      "default": 96
+    },
+    {
+      "type": "range",
+      "id": "padding_y_m",
+      "label": "Top/bottom padding (mobile)",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 16
+    },
+    {
+      "type": "range",
+      "id": "padding_x_m",
+      "label": "Side padding (mobile)",
+      "min": 0,
+      "max": 40,
+      "step": 1,
+      "unit": "px",
+      "default": 18
+    },
+    {
+      "type": "header",
+      "content": "Animation"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_animation",
+      "label": "Animate on load",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "anim_duration",
+      "label": "Animation duration",
+      "min": 200,
+      "max": 1200,
+      "step": 50,
+      "unit": "ms",
+      "default": 500
+    }
+  ],
+  "presets": [
+    {
+      "name": "Loomhaus header"
+    }
+  ]
+}
+{% endschema %}

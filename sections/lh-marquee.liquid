@@ -1,0 +1,336 @@
+{%- comment -%}
+  Loomhaus marquee strip
+  - Endless horizontal scroll, pauses on hover.
+  - Two identical lists sit side by side; the track slides left by exactly one
+    list width, then loops — so the seam is invisible.
+  - JS repeats the items until one list is wider than the screen (so there is
+    never a gap) and sets the duration from a px-per-second speed, so the
+    scroll speed stays the same no matter how many items there are.
+{%- endcomment -%}
+
+{%- capture ico_star -%}<svg class="lh-mq__star" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M7 0c.4 3.4 2.9 6 7 7-4.1 1-6.6 3.6-7 7-.4-3.4-2.9-6-7-7 4.1-1 6.6-3.6 7-7Z" fill="currentColor"/></svg>{%- endcapture -%}
+
+{% style %}
+  #shopify-section-{{ section.id }} {
+    --lh-mq-bg: {{ section.settings.bg_color }};
+    --lh-mq-text: {{ section.settings.text_color }};
+    --lh-mq-icon: {{ section.settings.icon_color }};
+    --lh-mq-size: {{ section.settings.font_size_d }}px;
+    --lh-mq-gap: {{ section.settings.gap_d }}px;
+    --lh-mq-icon-size: {{ section.settings.icon_size_d }}px;
+    --lh-mq-pad-y: {{ section.settings.padding_y_d }}px;
+    --lh-mq-duration: 40s; /* replaced by JS from the speed setting */
+    --lh-mq-anim-dur: {{ section.settings.anim_duration }}ms;
+
+    background-color: var(--lh-mq-bg);
+    color: var(--lh-mq-text);
+    letter-spacing: 0;
+
+    .lh-mq {
+      position: relative;
+      overflow: hidden;
+      padding: var(--lh-mq-pad-y) 0;
+    }
+
+    .lh-mq__track {
+      display: flex;
+      width: max-content;
+      animation: lh-mq-scroll-{{ section.id }} var(--lh-mq-duration) linear infinite;
+      {%- if section.settings.direction == 'right' %}
+        animation-direction: reverse;
+      {%- endif %}
+      will-change: transform;
+    }
+
+    {%- if section.settings.pause_on_hover %}
+      .lh-mq:hover .lh-mq__track {
+        animation-play-state: paused;
+      }
+    {%- endif %}
+
+    .lh-mq__list {
+      display: flex;
+      flex: 0 0 auto;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .lh-mq__item {
+      display: flex;
+      align-items: center;
+      gap: var(--lh-mq-gap);
+      padding-right: var(--lh-mq-gap);
+      white-space: nowrap;
+    }
+
+    .lh-mq__text {
+      font-size: var(--lh-mq-size);
+      font-weight: 500;
+      line-height: 1.2;
+    }
+
+    .lh-mq__star {
+      flex: 0 0 auto;
+      width: var(--lh-mq-icon-size);
+      height: var(--lh-mq-icon-size);
+      color: var(--lh-mq-icon);
+    }
+
+    /* entrance: the strip fades in */
+    .lh-mq {
+      transition: opacity var(--lh-mq-anim-dur) ease;
+    }
+  }
+
+  #shopify-section-{{ section.id }}[data-animate-ready] .lh-mq:not(.is-in) {
+    opacity: 0;
+  }
+
+  @keyframes lh-mq-scroll-{{ section.id }} {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(-50%, 0, 0); }
+  }
+
+  @media (max-width: 749px) {
+    #shopify-section-{{ section.id }} {
+      --lh-mq-size: {{ section.settings.font_size_m }}px;
+      --lh-mq-gap: {{ section.settings.gap_m }}px;
+      --lh-mq-icon-size: {{ section.settings.icon_size_m }}px;
+      --lh-mq-pad-y: {{ section.settings.padding_y_m }}px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #shopify-section-{{ section.id }} .lh-mq__track {
+      animation: none;
+    }
+    #shopify-section-{{ section.id }} .lh-mq,
+    #shopify-section-{{ section.id }}[data-animate-ready] .lh-mq:not(.is-in) {
+      opacity: 1;
+      transition: none;
+    }
+  }
+{% endstyle %}
+
+{%- if section.blocks.size > 0 -%}
+  <div class="lh-mq" data-lh-mq>
+    <div class="lh-mq__track" data-lh-mq-track>
+      <ul class="lh-mq__list" role="list" data-lh-mq-list>
+        {%- for block in section.blocks -%}
+          <li class="lh-mq__item" data-lh-mq-item {{ block.shopify_attributes }}>
+            <span class="lh-mq__text">{{ block.settings.text | escape }}</span>
+            {{ ico_star }}
+          </li>
+        {%- endfor -%}
+      </ul>
+      {%- comment -%} Visual copy for the seamless loop — hidden from screen readers {%- endcomment -%}
+      <ul class="lh-mq__list" role="list" aria-hidden="true" data-lh-mq-list>
+        {%- for block in section.blocks -%}
+          <li class="lh-mq__item">
+            <span class="lh-mq__text">{{ block.settings.text | escape }}</span>
+            {{ ico_star }}
+          </li>
+        {%- endfor -%}
+      </ul>
+    </div>
+  </div>
+{%- elsif request.design_mode -%}
+  <div class="lh-mq" style="text-align:center">
+    <span class="lh-mq__text">Add text blocks to the marquee.</span>
+  </div>
+{%- endif -%}
+
+<script>
+  (function () {
+    var sectionId = {{ section.id | json }};
+    var speed = {{ section.settings.speed | json }}; // px per second
+    var animate = {{ section.settings.enable_animation | json }};
+    var resizeTimer;
+
+    function root() {
+      return document.getElementById('shopify-section-' + sectionId);
+    }
+
+    /* Repeat the items until one list is at least as wide as the screen,
+       then set the loop duration from the list width so speed is constant. */
+    function build() {
+      var el = root();
+      if (!el) return;
+      var wrap = el.querySelector('[data-lh-mq]');
+      var track = el.querySelector('[data-lh-mq-track]');
+      var lists = el.querySelectorAll('[data-lh-mq-list]');
+      if (!wrap || !track || lists.length !== 2) return;
+
+      var first = lists[0];
+      var copy = lists[1];
+
+      // reset to the original items (matters on resize / editor re-render)
+      if (!first.__lhOriginal) first.__lhOriginal = first.innerHTML;
+      first.innerHTML = first.__lhOriginal;
+
+      var setWidth = first.scrollWidth;
+      if (!setWidth) return;
+
+      var needed = Math.max(1, Math.ceil(wrap.clientWidth / setWidth));
+      var html = '';
+      for (var i = 0; i < needed; i++) html += first.__lhOriginal;
+      first.innerHTML = html;
+
+      // the copy mirrors the first list, minus editor attributes, hidden from AT
+      copy.innerHTML = html;
+      copy.querySelectorAll('[data-shopify-editor-block]').forEach(function (n) {
+        n.removeAttribute('data-shopify-editor-block');
+      });
+
+      var listWidth = first.scrollWidth;
+      track.style.setProperty('--lh-mq-duration', (listWidth / Math.max(speed, 1)).toFixed(2) + 's');
+    }
+
+    function initAnimation() {
+      var el = root();
+      if (!el || !animate) return;
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!('IntersectionObserver' in window)) return;
+
+      var target = el.querySelector('[data-lh-mq]');
+      if (!target) return;
+      el.setAttribute('data-animate-ready', '');
+
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-in');
+          io.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px 0px -30% 0px', threshold: 0 });
+
+      requestAnimationFrame(function () { io.observe(target); });
+    }
+
+    function init() {
+      // wait for web fonts so text widths are measured correctly
+      var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+      ready.then(build);
+      initAnimation();
+    }
+
+    if (document.readyState !== 'loading') init();
+    else document.addEventListener('DOMContentLoaded', init);
+
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(build, 200);
+    });
+
+    document.addEventListener('shopify:section:load', function (e) {
+      if (e.detail && e.detail.sectionId === sectionId) init();
+    });
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Loomhaus marquee",
+  "tag": "section",
+  "class": "lh-marquee-section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Animation"
+    },
+    {
+      "type": "range",
+      "id": "speed",
+      "label": "Scroll speed",
+      "min": 10,
+      "max": 200,
+      "step": 5,
+      "unit": "px",
+      "info": "Pixels per second.",
+      "default": 50
+    },
+    {
+      "type": "select",
+      "id": "direction",
+      "label": "Direction",
+      "options": [
+        { "value": "left", "label": "Left" },
+        { "value": "right", "label": "Right" }
+      ],
+      "default": "left"
+    },
+    {
+      "type": "checkbox",
+      "id": "pause_on_hover",
+      "label": "Pause on hover",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_animation",
+      "label": "Fade in on scroll",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "anim_duration",
+      "label": "Fade duration",
+      "min": 200,
+      "max": 1500,
+      "step": 50,
+      "unit": "ms",
+      "default": 600
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    { "type": "color", "id": "bg_color", "label": "Background", "default": "#787A67" },
+    { "type": "color", "id": "text_color", "label": "Text", "default": "#F5F2ED" },
+    { "type": "color", "id": "icon_color", "label": "Star icon", "default": "#DCD8CC" },
+    {
+      "type": "header",
+      "content": "Text size"
+    },
+    { "type": "range", "id": "font_size_d", "label": "Text size (desktop)", "min": 10, "max": 32, "step": 1, "unit": "px", "default": 15 },
+    { "type": "range", "id": "font_size_m", "label": "Text size (mobile)", "min": 10, "max": 24, "step": 1, "unit": "px", "default": 13 },
+    {
+      "type": "header",
+      "content": "Spacing"
+    },
+    { "type": "range", "id": "gap_d", "label": "Space around star (desktop)", "min": 4, "max": 80, "step": 1, "unit": "px", "default": 29 },
+    { "type": "range", "id": "gap_m", "label": "Space around star (mobile)", "min": 4, "max": 60, "step": 1, "unit": "px", "default": 19 },
+    { "type": "range", "id": "icon_size_d", "label": "Star size (desktop)", "min": 6, "max": 32, "step": 1, "unit": "px", "default": 14 },
+    { "type": "range", "id": "icon_size_m", "label": "Star size (mobile)", "min": 6, "max": 24, "step": 1, "unit": "px", "default": 11 },
+    {
+      "type": "header",
+      "content": "Padding"
+    },
+    { "type": "range", "id": "padding_y_d", "label": "Top/bottom padding (desktop)", "min": 0, "max": 60, "step": 1, "unit": "px", "default": 16 },
+    { "type": "range", "id": "padding_y_m", "label": "Top/bottom padding (mobile)", "min": 0, "max": 40, "step": 1, "unit": "px", "default": 12 }
+  ],
+  "blocks": [
+    {
+      "type": "item",
+      "name": "Text",
+      "settings": [
+        { "type": "text", "id": "text", "label": "Text", "default": "Organic cotton" }
+      ]
+    }
+  ],
+  "max_blocks": 16,
+  "presets": [
+    {
+      "name": "Loomhaus marquee",
+      "blocks": [
+        { "type": "item", "settings": { "text": "Organic cotton" } },
+        { "type": "item", "settings": { "text": "Made to last" } },
+        { "type": "item", "settings": { "text": "Sizes XS to L" } },
+        { "type": "item", "settings": { "text": "Free returns" } },
+        { "type": "item", "settings": { "text": "Ethically made" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

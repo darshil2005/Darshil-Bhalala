@@ -11,51 +11,74 @@
   "name": "t:sections.header.name",
   "type": "header",
   "sections": {
-    "announcement-bar": {
-      "type": "announcement-bar",
+    "lh_announcement": {
+      "type": "lh-announcement",
       "blocks": {
-        "announcement-bar-0": {
-          "type": "announcement",
+        "msg_1": {
+          "type": "message",
           "settings": {
-            "text": "Welcome to our store",
+            "text": "Free shipping on orders over ₹999",
+            "link": ""
+          }
+        },
+        "msg_2": {
+          "type": "message",
+          "settings": {
+            "text": "Use code LOOM10 for 10% off your first order",
             "link": ""
           }
         }
       },
       "block_order": [
-        "announcement-bar-0"
+        "msg_1",
+        "msg_2"
       ],
       "settings": {
-        "auto_rotate": false,
-        "change_slides_speed": 5,
-        "color_scheme": "scheme-1",
-        "show_line_separator": true,
-        "show_social": false,
-        "enable_country_selector": false,
-        "enable_language_selector": false
+        "rotate_speed": 4,
+        "bg_color": "#292A26",
+        "text_color": "#FFFFFF",
+        "icon_color": "#E4DED3",
+        "font_size_d": 13,
+        "font_size_m": 12,
+        "gap_d": 46,
+        "padding_y_d": 10,
+        "padding_y_m": 8
       }
     },
-    "header": {
-      "type": "header",
+    "lh-header": {
+      "type": "lh-header",
       "settings": {
-        "logo_position": "middle-left",
-        "mobile_logo_position": "center",
-        "menu": "main-menu",
-        "menu_type_desktop": "dropdown",
-        "sticky_header_type": "on-scroll-up",
-        "show_line_separator": true,
-        "color_scheme": "scheme-1",
-        "menu_color_scheme": "scheme-1",
-        "enable_country_selector": true,
-        "enable_language_selector": true,
-        "margin_bottom": 0,
-        "padding_top": 20,
-        "padding_bottom": 20
+        "logo_text": "Loomhaus",
+        "logo_width_d": 150,
+        "logo_width_m": 120,
+        "tagline": "Clothes made to be worn for years, not seasons.",
+        "btn_label": "Shop the drop",
+        "btn_link": "",
+        "logo_size_d": 30,
+        "logo_size_m": 24,
+        "tagline_size_d": 15,
+        "sticky_enable": true,
+        "hide_on_scroll": true,
+        "bg_color": "#F6F3ED",
+        "text_color": "#292A26",
+        "show_border": true,
+        "border_color": "#D8D2C7",
+        "btn_bg": "#E4DED3",
+        "btn_bg_hover": "#d8d2c5",
+        "btn_text": "#292A26",
+        "badge_bg": "#777A67",
+        "badge_text": "#ffffff",
+        "padding_y_d": 21,
+        "padding_x_d": 96,
+        "padding_y_m": 16,
+        "padding_x_m": 18,
+        "enable_animation": true,
+        "anim_duration": 500
       }
     }
   },
   "order": [
-    "announcement-bar",
-    "header"
+    "lh_announcement",
+    "lh-header"
   ]
 }

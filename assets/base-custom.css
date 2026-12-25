@@ -1,0 +1,35 @@
+/* ==========================================================================
+   Loomhaus global typography
+   Fonts are loaded from Google Fonts in layout/theme.liquid.
+   Sections never declare font-family themselves — they use these
+   utility classes (or inherit Cabin from <body>).
+   ========================================================================== */
+
+:root {
+  --lh-font-heading: 'Bricolage Grotesque', 'Helvetica Neue', Arial, sans-serif; /* headings, logo, numbers */
+  --lh-font-body: 'Cabin', 'Helvetica Neue', Arial, sans-serif;                   /* body text, buttons */
+  --lh-font-accent: 'Lilita One', 'Arial Black', sans-serif;                     /* badges / eyebrow taglines */
+
+  /* Point Dawn's own font variables at the Loomhaus fonts so any
+     remaining Dawn UI (product page, cart page, etc.) matches. */
+  --font-body-family: var(--lh-font-body);
+  --font-heading-family: var(--lh-font-heading);
+}
+
+body {
+  font-family: var(--lh-font-body);
+}
+
+.ff-heading {
+  font-family: var(--lh-font-heading);
+  font-optical-sizing: auto;
+}
+
+.ff-body {
+  font-family: var(--lh-font-body);
+}
+
+.ff-accent {
+  font-family: var(--lh-font-accent);
+  font-weight: 400; /* Lilita One ships a single weight */
+}
