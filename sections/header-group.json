@@ -11,23 +11,21 @@
   "name": "t:sections.header.name",
   "type": "header",
   "sections": {
-    "lh-header": {
-      "type": "lh-header",
-      "settings": {}
-    },
     "lh_announcement": {
       "type": "lh-announcement",
       "blocks": {
         "msg_1": {
           "type": "message",
           "settings": {
-            "text": "Free shipping on orders over ₹999"
+            "text": "Free shipping on orders over ₹999",
+            "link": ""
           }
         },
         "msg_2": {
           "type": "message",
           "settings": {
-            "text": "Use code LOOM10 for 10% off your first order"
+            "text": "Use code LOOM10 for 10% off your first order",
+            "link": ""
           }
         }
       },
@@ -35,7 +33,48 @@
         "msg_1",
         "msg_2"
       ],
-      "settings": {}
+      "settings": {
+        "rotate_speed": 4,
+        "bg_color": "#292A26",
+        "text_color": "#FFFFFF",
+        "icon_color": "#E4DED3",
+        "font_size_d": 13,
+        "font_size_m": 12,
+        "gap_d": 46,
+        "padding_y_d": 10,
+        "padding_y_m": 8
+      }
+    },
+    "lh-header": {
+      "type": "lh-header",
+      "settings": {
+        "logo_text": "Loomhaus",
+        "logo_width_d": 150,
+        "logo_width_m": 120,
+        "tagline": "Clothes made to be worn for years, not seasons.",
+        "btn_label": "Shop the drop",
+        "btn_link": "",
+        "logo_size_d": 30,
+        "logo_size_m": 24,
+        "tagline_size_d": 15,
+        "sticky_enable": true,
+        "hide_on_scroll": true,
+        "bg_color": "#F6F3ED",
+        "text_color": "#292A26",
+        "show_border": true,
+        "border_color": "#D8D2C7",
+        "btn_bg": "#E4DED3",
+        "btn_bg_hover": "#d8d2c5",
+        "btn_text": "#292A26",
+        "badge_bg": "#777A67",
+        "badge_text": "#ffffff",
+        "padding_y_d": 21,
+        "padding_x_d": 96,
+        "padding_y_m": 16,
+        "padding_x_m": 18,
+        "enable_animation": true,
+        "anim_duration": 500
+      }
     }
   },
   "order": [
